@@ -57,6 +57,12 @@ class AppTest {
         val pattern = PATTERNS[1]
         Wav.write(p.file(beat), Beats.render(List(INSTRUMENTS.size) { pattern.hits[it] ?: ".".repeat(16) }, 140, 4, 0))
         p.tracks.add(beat)
+        val voice = Track("تسجيل ٢", "v.wav").apply { vocal = true; offsetMs = 1500 }
+        Wav.write(p.file(voice), Audio(FloatArray(RATE * 5) { tone[it % tone.size] * (0.3f + 0.7f * ((it / 9000) % 2)) }))
+        p.tracks.add(voice)
+        val file = Track("ملف ٣", "f.wav")
+        Wav.write(p.file(file), Audio(FloatArray(RATE * 9) { tone[it % tone.size] * ((it % 40000) / 40000f) }))
+        p.tracks.add(file)
         p.save()
         fun shot(name: String, intent: Intent) {
             val activity = instrumentation.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

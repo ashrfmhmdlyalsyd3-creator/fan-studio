@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.*
 import java.io.File
@@ -21,7 +22,10 @@ class MainActivity : Activity() {
     private val player = Player()
     private val recorder by lazy { Recorder(this) }
     private var recording: Track? = null
-    private val waves = HashMap<String, FloatArray>()
+    private val loading = HashSet<String>()
+    private val waves = HashMap<String, Wave>()
+    private var selected: String? = null
+    private var scrollAt = 0
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -81,67 +85,166 @@ class MainActivity : Activity() {
     private fun studio() {
         val current = project ?: return home()
         val root = screen()
+        val chosen = current.tracks.firstOrNull { it.file == selected } ?: current.tracks.lastOrNull()
+        selected = chosen?.file
+
         val top = row()
-        top.addView(label("فن", 26f, GOLD).apply { typeface = Typeface.DEFAULT_BOLD })
-        top.addView(label(current.name, 16f).apply { setPadding(dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        top.addView(button("ماسترينغ وتصدير", GOLD) { exportDialog(current) })
+        top.addView(icon(R.drawable.ic_back, Color.WHITE, 40).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = "رجوع"
+            setOnClickListener { player.stop(); project = null; home() }
+        })
+        top.addView(label(current.name, 18f).apply { setPadding(dp(8), 0, 0, 0); maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        top.addView(button("إخراج الأغنية", GOLD) { exportDialog(current) }, LinearLayout.LayoutParams(WRAP, dp(40)))
         root.addView(top)
 
-        val list = column()
-        if (current.tracks.isEmpty()) list.addView(label(
-            "ابدأ بإيقاع، أو سجّل صوتك، أو استورد ملفًا.\nضع سماعة أثناء التسجيل حتى لا يلتقط الميكروفون الموسيقى.", 14f, Color.GRAY))
-        current.tracks.forEach { list.addView(trackCard(current, it), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) }) }
-        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        root.addView(timeline(current, chosen), LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
+        if (chosen != null) root.addView(trackPanel(current, chosen))
 
-        bar(root,
-            button("● تسجيل", Color.parseColor("#B91C1C")) { startRecording() },
-            button("▶ تشغيل", GOLD) {
-                work("جارٍ تجهيز المكس", { Renderer.mix(current) }) { if (it.size > 0) player.play(it) }
-            },
-            button("■ إيقاف") { player.stop() })
-        if (current.tracks.isNotEmpty()) bar(root, button("✨ المكس الذكي: ضبط الغناء والموسيقى تلقائيًا", GOLD) { smartMix(current) })
-        bar(root,
-            button("صانع الإيقاع") {
-                player.stop()
-                startActivity(Intent(this, BeatActivity::class.java).putExtra("project", current.directory.name))
-            },
-            button("استيراد صوت") {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*")), 1)
-            })
+        val transport = row().apply { gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        transport.addView(round(R.drawable.ic_stop, "إيقاف", CARD, 52) { player.stop() })
+        transport.addView(round(R.drawable.ic_mic, "تسجيل", Color.parseColor("#DC2626"), 72) { startRecording() })
+        transport.addView(round(R.drawable.ic_play, "تشغيل", GOLD, 52) {
+            work("جارٍ تجهيز المكس", { Renderer.mix(current) }) { if (it.size > 0) player.play(it) }
+        })
+        transport.addView(round(R.drawable.ic_magic, "المكس الذكي", Color.parseColor("#7C3AED"), 52) { smartMix(current) })
+        root.addView(transport)
     }
 
-    private fun trackCard(current: Project, t: Track) = column().apply {
-        background = shape(CARD)
-        setPadding(dp(10), dp(6), dp(10), dp(6))
-        val head = row()
-        head.addView(label(t.name, 15f), LinearLayout.LayoutParams(0, WRAP, 1f))
-        fun toggle(text: String, on: Boolean, change: () -> Unit) {
-            head.addView(button(text, if (on) GOLD else BACKGROUND) { change(); current.save(); studio() },
-                LinearLayout.LayoutParams(dp(58), dp(38)).apply { marginStart = dp(6) })
+    /** Lanes: fixed headers on the left, clips on a scrolling time line. Time runs left to right. */
+    private fun timeline(current: Project, chosen: Track?): View {
+        val laneHeight = dp(64)
+        val second = dp(14).toFloat()
+        val headers = column()
+        val lanes = column()
+        headers.addView(View(this), LinearLayout.LayoutParams(dp(92), dp(22)))
+
+        var longest = 0f
+        val lengths = current.tracks.map { t ->
+            val raw = waves[t.file]?.seconds ?: 0f
+            val length = maxOf(0f, raw - t.trimStart - t.trimEnd) / t.fx.speed
+            longest = maxOf(longest, t.offsetMs / 1000f + length)
+            length
         }
-        toggle("كتم", t.mute) { t.mute = !t.mute }
-        toggle("منفرد", t.solo) { t.solo = !t.solo }
-        addView(head)
-        val wave = WaveView(context, waves[t.file] ?: FloatArray(120))
-        addView(wave, LinearLayout.LayoutParams(MATCH, dp(40)))
-        if (t.file !in waves) Thread {
-            val peaks = runCatching { WaveView.peaks(Wav.read(current.file(t))) }.getOrNull() ?: return@Thread
-            runOnUiThread { waves[t.file] = peaks; if (project === current && recording == null) studio() }
-        }.start()
-        slider(this, "مستوى الصوت", 0f, 2f, t.gain) { t.gain = it; current.save() }
-        bar(this,
-            button("المؤثرات", BACKGROUND) { effects(current, t) },
-            button("استماع", BACKGROUND) { work("جارٍ المعالجة", { Renderer.track(current, t) }) { player.play(it) } },
-            button("حذف", BACKGROUND) {
-                confirm("حذف المسار «${t.name}»؟") {
-                    player.stop()
-                    current.tracks.remove(t)
-                    current.file(t).delete()
-                    current.save()
-                    studio()
+        val width = maxOf(resources.displayMetrics.widthPixels - dp(116), ((longest + 8) * second).toInt())
+        lanes.addView(Ruler(this, second), LinearLayout.LayoutParams(width, dp(22)))
+
+        current.tracks.forEachIndexed { index, t ->
+            val color = TRACK_COLORS[index % TRACK_COLORS.size]
+            val select = View.OnClickListener { selected = t.file; studio() }
+            val header = column().apply {
+                gravity = Gravity.CENTER
+                background = shape(if (t === chosen) Color.parseColor("#33333F") else CARD, 10)
+                val kind = if (t.vocal) R.drawable.ic_mic else if (t.name.startsWith("إيقاع")) R.drawable.ic_drum
+                else if (t.name.startsWith("آلة")) R.drawable.ic_keys else R.drawable.ic_wave
+                addView(icon(if (t.mute) R.drawable.ic_mute else kind, color, 24))
+                addView(label(t.name, 11f).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(dp(4), dp(2), dp(4), 0) })
+                setOnClickListener(select)
+            }
+            headers.addView(header, LinearLayout.LayoutParams(dp(92), laneHeight).apply { topMargin = dp(4) })
+
+            val lane = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#15151B")); layoutDirection = View.LAYOUT_DIRECTION_LTR }
+            val wave = waves[t.file]
+            if (wave != null) {
+                val from = (t.trimStart / wave.seconds * wave.peaks.size).toInt().coerceIn(0, wave.peaks.size - 1)
+                val to = ((1 - t.trimEnd / wave.seconds) * wave.peaks.size).toInt().coerceIn(from + 1, wave.peaks.size)
+                val clip = ClipView(this, wave.peaks.copyOfRange(from, to), color, t === chosen)
+                clip.setOnClickListener(select)
+                lane.addView(clip, FrameLayout.LayoutParams((lengths[index] * second).toInt().coerceAtLeast(dp(8)), MATCH).apply {
+                    leftMargin = (maxOf(0, t.offsetMs) / 1000f * second).toInt()
+                })
+            } else load(current, t)
+            lanes.addView(lane, LinearLayout.LayoutParams(width, laneHeight).apply { topMargin = dp(4) })
+        }
+
+        headers.addView(tile(R.drawable.ic_plus, "إضافة مسار", GOLD) { addTrack(current) }.apply { background = shape(CARD, 10) },
+            LinearLayout.LayoutParams(dp(92), laneHeight).apply { topMargin = dp(4) })
+        val hint = if (current.tracks.isEmpty()) "اضغط «إضافة مسار» لتبدأ: سجّل صوتك أو أضف إيقاعًا أو ملفًا" else ""
+        lanes.addView(label(hint, 13f, Color.GRAY).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL },
+            LinearLayout.LayoutParams(resources.displayMetrics.widthPixels - dp(120), WRAP).apply { topMargin = dp(12) })
+
+        val stage = FrameLayout(this)
+        stage.addView(lanes, FrameLayout.LayoutParams(width, WRAP))
+        val playhead = View(this).apply { setBackgroundColor(Color.WHITE) }
+        stage.addView(playhead, FrameLayout.LayoutParams(dp(2), MATCH).apply { gravity = Gravity.LEFT })
+        playhead.post(object : Runnable {
+            override fun run() {
+                if (!playhead.isAttachedToWindow) return
+                playhead.translationX = player.position * longest * second
+                playhead.postDelayed(this, 40)
+            }
+        })
+
+        val sideways = HorizontalScrollView(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            addView(stage)
+            setOnScrollChangeListener { _, x, _, _, _ -> scrollAt = x }
+            post { scrollTo(scrollAt, 0) }
+        }
+        val both = row().apply { gravity = Gravity.TOP; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        both.addView(headers)
+        both.addView(sideways, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(4) })
+        return ScrollView(this).apply { addView(both) }
+    }
+
+    private fun load(current: Project, t: Track) {
+        if (!loading.add(t.file)) return
+        Thread {
+            val wave = runCatching { Wav.read(current.file(t)).let { Wave(peaksOf(it), it.seconds) } }.getOrNull()
+            runOnUiThread {
+                if (wave != null) {
+                    waves[t.file] = wave
+                    if (project?.directory == current.directory && recording == null && !isDestroyed) studio()
                 }
-            })
+            }
+        }.start()
+    }
+
+    private fun trackPanel(current: Project, t: Track) = column().apply {
+        background = shape(CARD)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        slider(this, "مستوى «${t.name}»", 0f, 2f, t.gain) { t.gain = it; current.save() }
+        val line = row()
+        fun add(view: View) = line.addView(view, LinearLayout.LayoutParams(0, WRAP, 1f))
+        add(tile(R.drawable.ic_fx, "المؤثرات", GOLD) { effects(current, t) })
+        add(tile(R.drawable.ic_ear, "استماع") { work("جارٍ المعالجة", { Renderer.track(current, t) }) { player.play(it) } })
+        add(tile(R.drawable.ic_mute, "كتم", if (t.mute) GOLD else Color.WHITE) { t.mute = !t.mute; current.save(); studio() })
+        add(tile(R.drawable.ic_solo, "منفرد", if (t.solo) GOLD else Color.WHITE) { t.solo = !t.solo; current.save(); studio() })
+        add(tile(R.drawable.ic_delete, "حذف") {
+            confirm("حذف المسار «${t.name}»؟") {
+                player.stop()
+                current.tracks.remove(t)
+                current.file(t).delete()
+                current.save()
+                studio()
+            }
+        })
+        addView(line)
+    }
+
+    private fun addTrack(current: Project) {
+        player.stop()
+        val box = column().apply { setPadding(dp(12), dp(12), dp(12), dp(12)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        val popup = AlertDialog.Builder(this).setTitle("إضافة مسار").setView(box).setNegativeButton("إلغاء", null).create()
+        fun choice(res: Int, text: String, color: Int, action: () -> Unit) =
+            tile(res, text, color) { popup.dismiss(); action() }.apply { background = shape(CARD) }
+        fun line(a: View, b: View) {
+            val line = row()
+            for (v in listOf(a, b)) line.addView(v, LinearLayout.LayoutParams(0, dp(92), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+            box.addView(line)
+        }
+        fun beats(instruments: Boolean) = startActivity(Intent(this, BeatActivity::class.java)
+            .putExtra("project", current.directory.name).putExtra("instruments", instruments))
+        line(choice(R.drawable.ic_mic, "تسجيل صوت", TRACK_COLORS[3]) { startRecording() },
+            choice(R.drawable.ic_file, "إضافة ملف", TRACK_COLORS[2]) { pickFile() })
+        line(choice(R.drawable.ic_drum, "إيقاع", TRACK_COLORS[0]) { beats(false) },
+            choice(R.drawable.ic_keys, "آلة موسيقية", TRACK_COLORS[1]) { beats(true) })
+        popup.show()
+    }
+
+    private fun pickFile() {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*")), 1)
     }
 
     private fun smartMix(current: Project) {
@@ -160,7 +263,7 @@ class MainActivity : Activity() {
 
     private fun effects(current: Project, t: Track) {
         player.stop()
-        val box = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)); layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL }
+        val box = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
         val s = t.fx
         fun title(text: String) = box.addView(label(text, 16f, GOLD))
         var dialog: AlertDialog? = null
@@ -183,28 +286,28 @@ class MainActivity : Activity() {
             text = "قطع الترددات المنخفضة المزعجة"; setTextColor(Color.WHITE); isChecked = s.lowCut
             setOnCheckedChangeListener { _, on -> s.lowCut = on }
         })
-        title("تصحيح النغمة (Auto-Tune)")
+        title("تصحيح النغمة التلقائي")
         slider(box, "القوة", 0f, 1f, s.tune) { s.tune = it }
         spinner(box, "المقام: النغمة الأساسية", KEYS, s.key) { s.key = it }
         spinner(box, "السلم", SCALES.map { it.first }, s.scale) { s.scale = it }
-        title("EQ")
-        slider(box, "البيس", -12f, 12f, s.bass, " dB") { s.bass = it }
-        slider(box, "الوسط المنخفض", -12f, 12f, s.lowMid, " dB") { s.lowMid = it }
-        slider(box, "وضوح الصوت", -12f, 12f, s.presence, " dB") { s.presence = it }
-        slider(box, "الترددات العالية", -12f, 12f, s.treble, " dB") { s.treble = it }
+        title("معادل الصوت")
+        slider(box, "البيس", -12f, 12f, s.bass, " ديسيبل") { s.bass = it }
+        slider(box, "الوسط المنخفض", -12f, 12f, s.lowMid, " ديسيبل") { s.lowMid = it }
+        slider(box, "وضوح الصوت", -12f, 12f, s.presence, " ديسيبل") { s.presence = it }
+        slider(box, "الترددات العالية", -12f, 12f, s.treble, " ديسيبل") { s.treble = it }
         title("الديناميكا")
-        slider(box, "Compressor", 0f, 1f, s.compress) { s.compress = it }
-        slider(box, "De-Esser", 0f, 1f, s.deEss) { s.deEss = it }
+        slider(box, "ضاغط الصوت", 0f, 1f, s.compress) { s.compress = it }
+        slider(box, "تنعيم حرف السين", 0f, 1f, s.deEss) { s.deEss = it }
         title("المؤثرات")
-        slider(box, "Reverb", 0f, 0.8f, s.reverb) { s.reverb = it }
+        slider(box, "ارتداد الغرفة", 0f, 0.8f, s.reverb) { s.reverb = it }
         slider(box, "حجم الغرفة", 0f, 1f, s.room) { s.room = it }
-        slider(box, "Delay", 0f, 0.8f, s.delay) { s.delay = it }
+        slider(box, "الصدى المتكرر", 0f, 0.8f, s.delay) { s.delay = it }
         slider(box, "زمن الصدى", 0.05f, 1f, s.delayTime, " ث") { s.delayTime = it }
-        slider(box, "Chorus", 0f, 1f, s.chorus) { s.chorus = it }
-        slider(box, "Flanger", 0f, 1f, s.flanger) { s.flanger = it }
+        slider(box, "تعدد الأصوات", 0f, 1f, s.chorus) { s.chorus = it }
+        slider(box, "التموّج", 0f, 1f, s.flanger) { s.flanger = it }
         title("النغمة والسرعة (ريمكس)")
         slider(box, "طبقة الصوت", -12f, 12f, s.semitones, " نصف نغمة") { s.semitones = kotlin.math.round(it) }
-        slider(box, "السرعة", 0.5f, 2f, s.speed, "x") { s.speed = it }
+        slider(box, "السرعة", 0.5f, 2f, s.speed, " ضعف") { s.speed = it }
         title("الموضع والقص")
         slider(box, "التوازن يسار/يمين", -1f, 1f, t.pan) { t.pan = it }
         slider(box, "التزامن (تأخير البداية)", -500f, 500f, t.offsetMs.toFloat().coerceIn(-500f, 500f), " مللي ثانية") { t.offsetMs = it.toInt() }

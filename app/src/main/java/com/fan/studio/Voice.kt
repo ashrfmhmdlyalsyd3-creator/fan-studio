@@ -9,7 +9,7 @@ val SCALES = listOf(
     "خماسي (سوداني) ماجور" to intArrayOf(0, 2, 4, 7, 9),
     "خماسي (سوداني) ماينور" to intArrayOf(0, 3, 5, 7, 10),
 )
-val KEYS = listOf("دو C", "دو# C#", "ري D", "ري# D#", "مي E", "فا F", "فا# F#", "صول G", "صول# G#", "لا A", "لا# A#", "سي B")
+val KEYS = listOf("دو", "دو دييز", "ري", "ري دييز", "مي", "فا", "فا دييز", "صول", "صول دييز", "لا", "لا دييز", "سي")
 
 object Voice {
     private const val HOP = 256

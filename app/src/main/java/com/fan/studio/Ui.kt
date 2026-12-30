@@ -133,27 +133,86 @@ fun <T> Activity.work(title: String, task: () -> T, done: (T) -> Unit) {
     }.start()
 }
 
-class WaveView(context: Context, private val peaks: FloatArray) : View(context) {
-    private val paint = Paint().apply { color = GOLD; strokeWidth = 3f }
+val TRACK_COLORS = listOf("#E9B949", "#34D399", "#60A5FA", "#F472B6", "#A78BFA", "#FB923C").map { Color.parseColor(it) }
+
+fun Activity.icon(res: Int, tint: Int = Color.WHITE, size: Int = 24) = ImageView(this).apply {
+    setImageResource(res)
+    setColorFilter(tint)
+    scaleType = ImageView.ScaleType.FIT_CENTER
+    layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+}
+
+/** Icon with a caption underneath. */
+fun Activity.tile(res: Int, text: String, tint: Int = Color.WHITE, action: () -> Unit) = column().apply {
+    gravity = Gravity.CENTER
+    setPadding(dp(4), dp(8), dp(4), dp(8))
+    addView(icon(res, tint, 26))
+    addView(label(text, 12f, Color.LTGRAY).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(4), 0, 0) })
+    isClickable = true
+    setOnClickListener { action() }
+}
+
+/** A round transport button. */
+fun Activity.round(res: Int, description: String, fill: Int, size: Int, action: () -> Unit) = ImageView(this).apply {
+    setImageResource(res)
+    contentDescription = description
+    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill) }
+    setColorFilter(if (fill == GOLD) Color.BLACK else Color.WHITE)
+    val pad = dp(size / 4)
+    setPadding(pad, pad, pad, pad)
+    layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { setMargins(dp(12), dp(4), dp(12), dp(4)) }
+    setOnClickListener { action() }
+}
+
+/** What the timeline needs to know about a recording. */
+class Wave(val peaks: FloatArray, val seconds: Float)
+
+fun peaksOf(audio: Audio, count: Int = 400) = FloatArray(count) { i ->
+    var p = 0f
+    var j = (i.toLong() * audio.size / count).toInt()
+    val end = ((i + 1L) * audio.size / count).toInt()
+    while (j < end) {
+        p = maxOf(p, kotlin.math.abs(audio.left[j]))
+        j += 16
+    }
+    p
+}
+
+/** A coloured block on the timeline with the waveform inside. */
+class ClipView(context: Context, private val peaks: FloatArray, private val color: Int, private val selectedClip: Boolean) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(canvas: Canvas) {
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        paint.alpha = if (selectedClip) 110 else 60
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 16f, 16f, paint)
+        paint.color = color
+        paint.strokeWidth = 2f
         val middle = height / 2f
-        for (i in peaks.indices) {
-            val x = (i + 0.5f) * width / peaks.size
-            val h = maxOf(1f, peaks[i].coerceAtMost(1f) * middle)
+        var x = 2f
+        while (x < width - 2) {
+            val h = maxOf(1f, peaks[(x / width * peaks.size).toInt().coerceIn(0, peaks.size - 1)].coerceAtMost(1f) * middle * 0.9f)
             canvas.drawLine(x, middle - h, x, middle + h, paint)
+            x += 4f
+        }
+        if (selectedClip) {
+            paint.style = Paint.Style.STROKE
+            paint.color = Color.WHITE
+            canvas.drawRoundRect(1f, 1f, width - 1f, height - 1f, 16f, 16f, paint)
         }
     }
+}
 
-    companion object {
-        fun peaks(audio: Audio, count: Int = 120) = FloatArray(count) { i ->
-            var p = 0f
-            var j = (i.toLong() * audio.size / count).toInt()
-            val end = ((i + 1L) * audio.size / count).toInt()
-            while (j < end) {
-                p = maxOf(p, kotlin.math.abs(audio.left[j]))
-                j += 16
-            }
-            p
+/** Second marks above the lanes. */
+class Ruler(context: Context, private val secondWidth: Float) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.GRAY; textSize = 10 * resources.displayMetrics.scaledDensity }
+    override fun onDraw(canvas: Canvas) {
+        var second = 0
+        while (second * secondWidth < width) {
+            val x = second * secondWidth
+            canvas.drawLine(x, height * 0.7f, x, height.toFloat(), paint)
+            if (second % 5 == 0) canvas.drawText("%d:%02d".format(second / 60, second % 60), x + 4, height * 0.6f, paint)
+            second++
         }
     }
 }

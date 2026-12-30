@@ -22,6 +22,11 @@ class BeatActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        if (intent.getBooleanExtra("instruments", false)) {
+            // An empty board with a short melody to start from; the instrument rows come first.
+            grid = MutableList(INSTRUMENTS.size) { ".".repeat(16).toCharArray() }
+            grid[11] = "0...2...4...2...".toCharArray()
+        }
         show()
     }
 
@@ -46,12 +51,15 @@ class BeatActivity : Activity() {
             }
             ready = true
         }
-        slider(root, "السرعة BPM", 60f, 180f, bpm.toFloat()) { bpm = it.toInt() }
+        slider(root, "السرعة (نبضة في الدقيقة)", 60f, 180f, bpm.toFloat()) { bpm = it.toInt() }
         spinner(root, "النغمة الأساسية", KEYS, key) { key = it }
 
         val rows = column()
         rows.layoutDirection = View.LAYOUT_DIRECTION_LTR
-        grid.forEachIndexed { instrument, cells ->
+        val order = if (intent.getBooleanExtra("instruments", false)) listOf(11, 12, 5) + (grid.indices - setOf(11, 12, 5))
+        else grid.indices.toList()
+        order.forEach { instrument ->
+            val cells = grid[instrument]
             val line = row()
             line.addView(label(INSTRUMENTS[instrument], 12f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(80), dp(40)))
             cells.forEachIndexed { step, _ ->
@@ -92,7 +100,8 @@ class BeatActivity : Activity() {
         val id = intent.getStringExtra("project") ?: return finish()
         work("جارٍ إضافة الإيقاع", {
             val project = Project.load(File(Project.root(this), id)) ?: error("المشروع غير موجود")
-            val t = Track("إيقاع: ${PATTERNS[pattern].name}", project.newFile())
+            val title = if (intent.getBooleanExtra("instruments", false)) "آلة موسيقية" else "إيقاع: ${PATTERNS[pattern].name}"
+            val t = Track(title, project.newFile())
             Wav.write(project.file(t), render(bars))
             project.tracks.add(t)
             project.save()
