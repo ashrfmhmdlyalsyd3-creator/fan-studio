@@ -1,0 +1,73 @@
+package com.fan.studio
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import kotlin.math.sin
+
+@RunWith(AndroidJUnit4::class)
+class AppTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val tone = FloatArray(RATE * 2) { (sin(2 * Math.PI * 440 * it / RATE) * 0.4).toFloat() }
+
+    @Test fun mp3AndFlacEncodeAndDecodeBack() {
+        for ((name, write) in listOf<Pair<String, (File) -> Unit>>(
+            "a.mp3" to { f -> Mp3.write(f, Audio(tone)) }, "a.flac" to { f -> Flac.write(f, Audio(tone)) })) {
+            val file = File(context.cacheDir, name)
+            write(file)
+            val back = Importer.decode(context, Uri.fromFile(file))
+            assertEquals(name, 2f, back.seconds, 0.15f)
+            assertEquals(name, 0.4f, back.peak(), 0.06f)
+        }
+        for (format in 0..2) assertTrue(export(context, Audio(tone), format, "اختبار").startsWith("Music/Fan/"))
+    }
+
+    @Test fun projectSurvivesReload() {
+        val p = Project.create(context, "x")
+        val t = Track("صوت", p.newFile()).apply { fx.vocalPreset(); fx.tune = 0.5f; gain = 0.7f }
+        Wav.write(p.file(t), Audio(tone))
+        p.tracks.add(t)
+        p.save()
+        val back = Project.load(p.directory)!!
+        assertEquals(t.key(), back.tracks[0].key())
+        assertTrue(Renderer.mix(back).peak() > 0.05f)
+        p.directory.deleteRecursively()
+    }
+
+    @Test fun recorderWritesAWav() {
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.RECORD_AUDIO)
+        val file = File(context.cacheDir, "r.wav")
+        val recorder = Recorder(context)
+        recorder.start(file)
+        Thread.sleep(1500)
+        recorder.stop()
+        assertTrue(Wav.read(file).seconds > 0.5f)
+    }
+
+    @Test fun screenshots() {
+        val p = Project.create(context, "أغنيتي الأولى")
+        val beat = Track("إيقاع: تراب", p.newFile())
+        val pattern = PATTERNS[1]
+        Wav.write(p.file(beat), Beats.render(List(INSTRUMENTS.size) { pattern.hits[it] ?: ".".repeat(16) }, 140, 4, 0))
+        p.tracks.add(beat)
+        p.save()
+        fun shot(name: String, intent: Intent) {
+            val activity = instrumentation.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Thread.sleep(5000)
+            val image = instrumentation.uiAutomation.takeScreenshot()
+            File(context.getExternalFilesDir(null), "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            activity.finish()
+            Thread.sleep(500)
+        }
+        shot("studio", Intent(context, MainActivity::class.java).putExtra("project", p.directory.name))
+        shot("beat", Intent(context, BeatActivity::class.java).putExtra("project", p.directory.name))
+        shot("home", Intent(context, MainActivity::class.java))
+    }
+}

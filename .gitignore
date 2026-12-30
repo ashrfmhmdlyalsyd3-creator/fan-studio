@@ -1,0 +1,4 @@
+build/
+.gradle/
+app/.cxx/
+app/src/main/cpp/lame/
