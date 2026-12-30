@@ -77,4 +77,11 @@ class DspTest {
         assertEquals(4800, back.size)
         assertEquals(tone(500f, 0.1f)[100], back.right[100], 1e-6f)
     }
+
+    @Test fun smartMixPutsVoiceAboveMusic() {
+        val voice = Audio(tone(400f, level = 0.02f))
+        val music = Audio(tone(200f, level = 0.8f))
+        val gains = SmartMix.gains(listOf(voice, music), listOf(true, false))
+        assertTrue(gains[0] > 1f && gains[1] < 1f)
+    }
 }

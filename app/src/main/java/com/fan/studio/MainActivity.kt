@@ -99,6 +99,7 @@ class MainActivity : Activity() {
                 work("جارٍ تجهيز المكس", { Renderer.mix(current) }) { if (it.size > 0) player.play(it) }
             },
             button("■ إيقاف") { player.stop() })
+        if (current.tracks.isNotEmpty()) bar(root, button("✨ المكس الذكي: ضبط الغناء والموسيقى تلقائيًا", GOLD) { smartMix(current) })
         bar(root,
             button("صانع الإيقاع") {
                 player.stop()
@@ -143,6 +144,20 @@ class MainActivity : Activity() {
             })
     }
 
+    private fun smartMix(current: Project) {
+        player.stop()
+        if (current.tracks.none { it.vocal }) return message("لا يوجد مسار غناء", "سجّل صوتك، أو افتح المؤثرات في مسار وفعّل «هذا المسار غناء».")
+        confirm("سيغيّر المكس الذكي إعدادات المسارات. متابعة؟") {
+            work("جارٍ تحليل المسارات ومزجها", {
+                current.tracks.forEach { if (it.vocal) SmartMix.voice(it.fx) else SmartMix.music(it.fx) }
+                val gains = SmartMix.gains(current.tracks.map { Renderer.track(current, it) }, current.tracks.map { it.vocal })
+                current.tracks.forEachIndexed { i, t -> t.gain = gains[i] }
+                current.save()
+                Renderer.mix(current)
+            }) { studio(); player.play(it) }
+        }
+    }
+
     private fun effects(current: Project, t: Track) {
         player.stop()
         val box = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)); layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL }
@@ -152,6 +167,16 @@ class MainActivity : Activity() {
         box.addView(button("✨ إعداد الغناء الاحترافي", GOLD) {
             s.vocalPreset(); current.save(); dialog?.dismiss(); effects(current, t)
         })
+        box.addView(CheckBox(this).apply {
+            text = "هذا المسار غناء"; setTextColor(Color.WHITE); isChecked = t.vocal
+            setOnCheckedChangeListener { _, on -> t.vocal = on }
+        })
+        title("غرف الصوت")
+        ROOMS.chunked(3).forEach { group ->
+            bar(box, *group.map { room ->
+                button(room.name, BACKGROUND) { s.enter(room); current.save(); dialog?.dismiss(); effects(current, t) }
+            }.toTypedArray())
+        }
         title("التنقية")
         slider(box, "إزالة الضجيج", 0f, 1f, s.denoise) { s.denoise = it }
         box.addView(CheckBox(this).apply {
@@ -189,7 +214,7 @@ class MainActivity : Activity() {
         dialog = AlertDialog.Builder(this).setTitle(t.name).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("تم") { _, _ -> current.save() }
             .setNeutralButton("إلغاء الكل") { _, _ ->
-                val fresh = Track(t.name, t.file).also { it.gain = t.gain; it.mute = t.mute; it.solo = t.solo }
+                val fresh = Track(t.name, t.file).also { it.vocal = t.vocal; it.gain = t.gain; it.mute = t.mute; it.solo = t.solo }
                 current.tracks[current.tracks.indexOf(t)] = fresh
                 current.save(); studio()
             }
@@ -230,6 +255,7 @@ class MainActivity : Activity() {
         player.stop()
         work("جارٍ تجهيز الموسيقى", { Renderer.mix(current) }) { backing ->
             val t = Track("تسجيل ${current.tracks.size + 1}", current.newFile())
+            t.vocal = true
             // Typical phone round-trip delay; adjustable afterwards with the sync slider.
             if (backing.size > 0) t.offsetMs = -120
             try {

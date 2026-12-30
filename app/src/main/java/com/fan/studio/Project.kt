@@ -8,6 +8,7 @@ import java.io.File
 class Track(var name: String, val file: String) {
     var gain = 1f
     var pan = 0f
+    var vocal = false
     var mute = false
     var solo = false
     var offsetMs = 0
@@ -38,7 +39,7 @@ class Project(val directory: File, var name: String) {
     fun save() {
         val array = JSONArray()
         for (t in tracks) array.put(JSONObject().put("name", t.name).put("file", t.file).put("gain", t.gain.toDouble())
-            .put("pan", t.pan.toDouble()).put("mute", t.mute).put("solo", t.solo).put("offset", t.offsetMs)
+            .put("vocal", t.vocal).put("pan", t.pan.toDouble()).put("mute", t.mute).put("solo", t.solo).put("offset", t.offsetMs)
             .put("trimStart", t.trimStart.toDouble()).put("trimEnd", t.trimEnd.toDouble()).put("fx", fxJson(t.fx)))
         val temp = File(directory, "project.tmp")
         temp.writeText(JSONObject().put("name", name).put("tracks", array).toString())
@@ -63,7 +64,7 @@ class Project(val directory: File, var name: String) {
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
                 val t = Track(o.getString("name"), o.getString("file"))
-                t.gain = o.f("gain", 1f); t.pan = o.f("pan"); t.mute = o.optBoolean("mute"); t.solo = o.optBoolean("solo")
+                t.gain = o.f("gain", 1f); t.pan = o.f("pan"); t.mute = o.optBoolean("mute"); t.vocal = o.optBoolean("vocal"); t.solo = o.optBoolean("solo")
                 t.offsetMs = o.optInt("offset"); t.trimStart = o.f("trimStart"); t.trimEnd = o.f("trimEnd")
                 val j = o.getJSONObject("fx")
                 t.fx.apply {
