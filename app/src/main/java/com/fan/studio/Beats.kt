@@ -4,7 +4,10 @@ import kotlin.math.*
 import kotlin.random.Random
 
 /** All instruments are synthesised here, so there are no sample files or licences to worry about. */
-val INSTRUMENTS = listOf("كيك", "سنير", "تصفيق", "هاي هات", "هات مفتوح", "بيس 808", "دُم", "تَك", "دلوكة", "شخشيخة", "توم", "كيبورد", "وتريات (نقر)")
+val INSTRUMENTS = listOf("كيك", "سنير", "تصفيق", "هاي هات", "هات مفتوح", "بيس 808", "دُم", "تَك", "دلوكة", "شخشيخة", "توم", "كيبورد", "وتريات (نقر)", "بيانو", "جيتار", "باص جيتار")
+
+/** Instruments whose squares carry a note. */
+val PITCHED = setOf(5, 11, 12, 13, 14, 15)
 
 class Pattern(val name: String, val bpm: Int, val steps: Int, val hits: Map<Int, String>)
 
@@ -14,6 +17,12 @@ val PATTERNS = listOf(
     Pattern("تراب", 140, 16, mapOf(0 to "x.........x.....", 2 to "........x.......", 3 to "x.x.x.x.x.x.xxxx", 5 to "0.........3..2..", 11 to "4.......2.......")),
     Pattern("هيب هوب", 95, 16, mapOf(0 to "x..x....x.x.....", 1 to "....x.......x...", 3 to "x.x.x.x.x.x.x.x.", 4 to "..............x.", 5 to "0..0....2.3.....")),
     Pattern("سوداني (تقريبي 6/8)", 115, 12, mapOf(6 to "x.....x.....", 7 to "...x.x...x.x", 8 to "x..x.xx..x.x", 9 to "xxxxxxxxxxxx", 12 to "0.2.3.4.3.2.")),
+    Pattern("أفرو بيت", 105, 16, mapOf(0 to "x..x..x...x..x..", 2 to "....x.......x...", 9 to "x.xxx.xxx.xxx.xx", 15 to "0..2..3...0..4..", 14 to "..4...2...4...3.")),
+    Pattern("دريل", 142, 16, mapOf(0 to "x......x.x......", 1 to "........x......x", 3 to "x..x..x.x..x..x.", 5 to "0..0.....3..2...", 13 to "4.......3.......")),
+    Pattern("لوفاي هادئ", 75, 16, mapOf(0 to "x.........x.....", 1 to "....x.......x...", 3 to "x.x.x.x.x.x.x.x.", 13 to "0.2.4...1.3.....", 15 to "0.......3.......")),
+    Pattern("ريغيتون", 96, 16, mapOf(0 to "x...x...x...x...", 1 to "...x..x....x..x.", 3 to "x.x.x.x.x.x.x.x.", 15 to "0..0..2.3..3..4.")),
+    Pattern("بوب بجيتار وبيانو", 110, 16, mapOf(0 to "x.......x.x.....", 1 to "....x.......x...", 3 to "x.x.x.x.x.x.x.x.", 14 to "0.2.3.2.1.3.4.3.", 13 to "0.......3.......", 15 to "0.......3.......")),
+    Pattern("سوداني سيرة (تقريبي)", 130, 12, mapOf(8 to "x.xx.xx.xx.x", 6 to "x.....x.....", 2 to "...x..x..x.x", 9 to "xxxxxxxxxxxx", 15 to "0..2..3..2..")),
     Pattern("سوداني هادئ", 80, 12, mapOf(6 to "x.....x..x..", 7 to "...x.....x..", 9 to "x.xx.xx.xx.x", 5 to "0.....3.....", 11 to "2..3..4..3..")),
 )
 
@@ -43,14 +52,20 @@ object Beats {
             11 -> make(0.7f) { t ->
                 (sine((hz * t).toDouble()) + 0.4f * sine(hz * 2.0 * t) + 0.2f * sine(hz * 3.003 * t)) * 0.22f * minOf(1f, t * 80) * exp(-3.5f * t)
             }
+            // Piano: harmonics that die away faster the higher they are, with a hammer click.
+            13 -> make(1.4f) { t ->
+                var v = 0f
+                for (h in 1..6) v += sine(hz * h * (1 + 0.0004 * h * h) * t) / (h * h).toFloat() * exp(-(1.8f + h * 0.9f) * t)
+                (v + noise() * 0.05f * exp(-200 * t)) * 0.35f * minOf(1f, t * 300)
+            }
             else -> {
-                // Karplus-Strong plucked string.
-                val period = (RATE / hz).toInt()
+                // Karplus-Strong plucked string: 14 guitar, 15 bass guitar, 12 lute-like.
+                val period = (RATE / if (instrument == 15) hz / 4 else if (instrument == 14) hz / 2 else hz).toInt()
                 val line = FloatArray(period) { noise() * 0.5f }
                 var at = 0
-                make(0.9f) {
+                make(if (instrument == 12) 0.9f else 1.3f) {
                     val v = line[at]
-                    line[at] = (v + line[(at + 1) % period]) * 0.498f
+                    line[at] = (v + line[(at + 1) % period]) * if (instrument == 12) 0.498f else 0.4992f
                     at = (at + 1) % period
                     v
                 }
@@ -68,11 +83,11 @@ object Beats {
         val r = FloatArray(total + RATE)
         val cache = HashMap<Int, FloatArray>()
         grid.forEachIndexed { instrument, row ->
-            val pan = when (instrument) { 3, 4 -> 0.25f; 9 -> -0.35f; 7 -> -0.15f; 11 -> -0.2f; 12 -> 0.2f; else -> 0f }
+            val pan = when (instrument) { 3, 4 -> 0.25f; 9 -> -0.35f; 7 -> -0.15f; 11 -> -0.2f; 12 -> 0.2f; 13 -> 0.15f; 14 -> -0.25f; else -> 0f }
             for (bar in 0 until bars) row.forEachIndexed { s, c ->
                 if (c == '.') return@forEachIndexed
                 val note = if (c.isDigit()) c - '0' else 0
-                val sound = cache.getOrPut(instrument * 10 + note) { sound(instrument, note, key) }
+                val sound = cache.getOrPut(instrument * 100 + note) { sound(instrument, note, key) }
                 val start = ((bar * steps + s) * step).toInt()
                 for (i in sound.indices) {
                     if (start + i >= l.size) break

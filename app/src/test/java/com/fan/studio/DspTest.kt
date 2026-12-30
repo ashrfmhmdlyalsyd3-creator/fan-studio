@@ -84,4 +84,22 @@ class DspTest {
         val gains = SmartMix.gains(listOf(voice, music), listOf(true, false))
         assertTrue(gains[0] > 1f && gains[1] < 1f)
     }
+
+    @Test fun separationTakesCentreAndLeavesSides() {
+        val centre = tone(440f, level = 0.2f)
+        val side = tone(1500f, level = 0.2f)
+        val (voice, music) = Edit.separate(Audio(FloatArray(centre.size) { centre[it] + side[it] }, centre.copyOf()))
+        assertEquals(440f, hz(voice.left), 6f)
+        assertTrue(rms(music.left) > rms(side) * 0.8f)
+        assertTrue(rms(music.right) < rms(centre) * 0.5f)
+    }
+
+    @Test fun splitAndColoursAndInstruments() {
+        val (a, b) = Edit.split(Audio(tone(200f)), 0.5f)
+        assertEquals(RATE / 2, a.size)
+        assertEquals(RATE, b.size)
+        for (i in COLORS_FX.indices) assertTrue(colorFx(tone(300f), i).all { it.isFinite() })
+        for (i in 13..15) assertTrue(Beats.sound(i, 2, 0).any { kotlin.math.abs(it) > 0.05f })
+        assertTrue(Edit.performance(listOf(Triple(0f, 13, 0), Triple(0.5f, 0, 0)), 0).peak() > 0.1f)
+    }
 }

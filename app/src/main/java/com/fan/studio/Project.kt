@@ -26,7 +26,7 @@ private fun fxJson(s: Settings) = JSONObject()
     .put("presence", s.presence.toDouble()).put("treble", s.treble.toDouble()).put("compress", s.compress.toDouble())
     .put("deEss", s.deEss.toDouble()).put("reverb", s.reverb.toDouble()).put("room", s.room.toDouble())
     .put("delay", s.delay.toDouble()).put("delayTime", s.delayTime.toDouble()).put("chorus", s.chorus.toDouble())
-    .put("flanger", s.flanger.toDouble()).put("semitones", s.semitones.toDouble()).put("speed", s.speed.toDouble())
+    .put("flanger", s.flanger.toDouble()).put("semitones", s.semitones.toDouble()).put("speed", s.speed.toDouble()).put("color", s.color)
 
 private fun JSONObject.f(name: String, fallback: Float = 0f) = optDouble(name, fallback.toDouble()).toFloat()
 
@@ -72,7 +72,7 @@ class Project(val directory: File, var name: String) {
                     scale = j.optInt("scale", 1); bass = j.f("bass"); lowMid = j.f("lowMid"); presence = j.f("presence")
                     treble = j.f("treble"); compress = j.f("compress"); deEss = j.f("deEss"); reverb = j.f("reverb")
                     room = j.f("room", 0.5f); delay = j.f("delay"); delayTime = j.f("delayTime", 0.3f)
-                    chorus = j.f("chorus"); flanger = j.f("flanger"); semitones = j.f("semitones"); speed = j.f("speed", 1f)
+                    chorus = j.f("chorus"); flanger = j.f("flanger"); semitones = j.f("semitones"); speed = j.f("speed", 1f); color = j.optInt("color")
                 }
                 project.tracks.add(t)
             }

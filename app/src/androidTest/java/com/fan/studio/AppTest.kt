@@ -26,7 +26,7 @@ class AppTest {
             assertEquals(name, 2f, back.seconds, 0.15f)
             assertEquals(name, 0.4f, back.peak(), 0.06f)
         }
-        for (format in 0..2) assertTrue(export(context, Audio(tone), format, "اختبار").startsWith("Music/Fan/"))
+        for (format in 0..2) assertTrue(export(context, Audio(tone), format, "اختبار").path.startsWith("Music/Fan/"))
     }
 
     @Test fun projectSurvivesReload() {
@@ -74,6 +74,8 @@ class AppTest {
         }
         shot("studio", Intent(context, MainActivity::class.java).putExtra("project", p.directory.name))
         shot("beat", Intent(context, BeatActivity::class.java).putExtra("project", p.directory.name))
+        shot("mixer", Intent(context, MixerActivity::class.java).putExtra("project", p.directory.name))
+        shot("play", Intent(context, PlayActivity::class.java).putExtra("project", p.directory.name))
         shot("home", Intent(context, MainActivity::class.java))
     }
 }

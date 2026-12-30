@@ -16,7 +16,7 @@ class BeatActivity : Activity() {
     private var bars = 8
     private var key = 0
     private var grid = load(PATTERNS[0])
-    private val pitched = setOf(5, 11, 12)
+    private val pitched = PITCHED
 
     private fun load(p: Pattern) = MutableList(INSTRUMENTS.size) { (p.hits[it] ?: ".".repeat(p.steps)).toCharArray() }
 
@@ -25,7 +25,7 @@ class BeatActivity : Activity() {
         if (intent.getBooleanExtra("instruments", false)) {
             // An empty board with a short melody to start from; the instrument rows come first.
             grid = MutableList(INSTRUMENTS.size) { ".".repeat(16).toCharArray() }
-            grid[11] = "0...2...4...2...".toCharArray()
+            grid[13] = "0...2...4...2...".toCharArray()
         }
         show()
     }
@@ -56,7 +56,7 @@ class BeatActivity : Activity() {
 
         val rows = column()
         rows.layoutDirection = View.LAYOUT_DIRECTION_LTR
-        val order = if (intent.getBooleanExtra("instruments", false)) listOf(11, 12, 5) + (grid.indices - setOf(11, 12, 5))
+        val order = if (intent.getBooleanExtra("instruments", false)) listOf(13, 14, 15, 11, 12, 5) + (grid.indices - PITCHED)
         else grid.indices.toList()
         order.forEach { instrument ->
             val cells = grid[instrument]

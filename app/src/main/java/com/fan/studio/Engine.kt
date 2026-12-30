@@ -18,7 +18,8 @@ class Player {
         private set
     private var thread: Thread? = null
 
-    fun play(audio: Audio, finished: () -> Unit = {}) {
+    /** [position] is in seconds from the start of the song. */
+    fun play(audio: Audio, from: Float = 0f, finished: () -> Unit = {}) {
         stop()
         playing = true
         thread = Thread {
@@ -28,7 +29,8 @@ class Player {
             val out = AudioTrack.Builder().setAudioFormat(format).setBufferSizeInBytes(maxOf(size, 16384)).build()
             out.play()
             val block = FloatArray(2048)
-            var at = 0
+            var at = (from * RATE).toInt().coerceIn(0, audio.size)
+            position = at / RATE.toFloat()
             while (playing && at < audio.size) {
                 val count = minOf(1024, audio.size - at)
                 for (i in 0 until count) {
@@ -37,13 +39,15 @@ class Player {
                 }
                 out.write(block, 0, count * 2, AudioTrack.WRITE_BLOCKING)
                 at += count
-                position = at / audio.size.toFloat()
+                position = at / RATE.toFloat()
             }
             if (playing) out.stop() else out.pause()
             out.release()
             if (playing) finished()
         }.apply { start() }
     }
+
+    val isPlaying get() = playing && thread?.isAlive == true
 
     fun stop() {
         playing = false
@@ -215,7 +219,9 @@ object Flac {
 val FORMATS = listOf("WAV (24-bit)", "FLAC", "MP3 (320)")
 
 /** Writes the song in the chosen format to the phone's Music/Fan folder. */
-fun export(context: Context, audio: Audio, format: Int, name: String): String {
+class Exported(val path: String, val uri: Uri, val mime: String)
+
+fun export(context: Context, audio: Audio, format: Int, name: String): Exported {
     val extension = listOf("wav", "flac", "mp3")[format]
     val temp = File(context.cacheDir, "export.$extension")
     when (format) {
@@ -232,5 +238,5 @@ fun export(context: Context, audio: Audio, format: Int, name: String): String {
     val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: error("تعذر الحفظ")
     context.contentResolver.openOutputStream(uri)!!.use { out -> temp.inputStream().use { it.copyTo(out) } }
     temp.delete()
-    return "Music/Fan/$title.$extension"
+    return Exported("Music/Fan/$title.$extension", uri, listOf("audio/x-wav", "audio/flac", "audio/mpeg")[format])
 }

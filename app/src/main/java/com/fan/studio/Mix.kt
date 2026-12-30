@@ -21,6 +21,7 @@ class Settings {
     var flanger = 0f
     var semitones = 0f
     var speed = 1f
+    var color = 0
 
     fun vocalPreset() {
         denoise = 0.5f; lowCut = true; lowMid = -2f; presence = 3f; treble = 2.5f
@@ -42,7 +43,7 @@ object Mixer {
             if (s.lowMid != 0f) y = Biquad.peak(350f, s.lowMid).run(y)
             if (s.presence != 0f) y = Biquad.peak(3500f, s.presence, 0.8f).run(y)
             if (s.treble != 0f) y = Biquad.shelf(9000f, s.treble, true).run(y)
-            Dsp.deEss(y, s.deEss)
+            colorFx(Dsp.deEss(y, s.deEss), s.color)
         }
         if (s.compress > 0) a = Dsp.compress(a, -12f - 18f * s.compress, 2f + 4f * s.compress, makeup = 8f * s.compress)
         a = a.map { x ->

@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.*
@@ -26,6 +27,9 @@ class MainActivity : Activity() {
     private val waves = HashMap<String, Wave>()
     private var selected: String? = null
     private var scrollAt = 0
+    private var cursor = 0f
+    private var replacing: String? = null
+    private var redo: String? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -60,13 +64,16 @@ class MainActivity : Activity() {
 
     private fun home() {
         val root = screen()
-        root.addView(label("فن", 72f, GOLD).apply { gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD })
-        root.addView(button("+ مشروع جديد", GOLD) {
-            val input = EditText(this).apply { setText("أغنية " + DateFormat.getDateInstance(DateFormat.SHORT).format(Date())) }
-            AlertDialog.Builder(this).setTitle("اسم المشروع").setView(input)
-                .setPositiveButton("إنشاء") { _, _ -> project = Project.create(this, input.text.toString()); studio() }
-                .setNegativeButton("إلغاء", null).show()
-        }, LinearLayout.LayoutParams(MATCH, dp(64)))
+        root.addView(StudioArt(this), LinearLayout.LayoutParams(MATCH, dp(190)))
+        fun card(res: Int, text: String, color: Int, action: () -> Unit) = tile(res, text, color, action).apply { background = shape(CARD) }
+        bar(root, button("● سجّل الآن", Color.parseColor("#DC2626")) { quickStart("record") },
+            button("+ مشروع جديد", GOLD) { newProject() })
+        val cards = row()
+        for (v in listOf(card(R.drawable.ic_drum, "استوديو الإيقاع", TRACK_COLORS[0]) { quickStart("beat") },
+            card(R.drawable.ic_keys, "بيانو وجيتار ودرامز", TRACK_COLORS[1]) { quickStart("play") },
+            card(R.drawable.ic_file, "إضافة أغنية", TRACK_COLORS[2]) { quickStart("file") }))
+            cards.addView(v, LinearLayout.LayoutParams(0, dp(86), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+        root.addView(cards)
         root.addView(label("مشاريعي", 18f))
         val list = column()
         val all = Project.all(this)
@@ -80,6 +87,33 @@ class MainActivity : Activity() {
             list.addView(line, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
         }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+    }
+
+    private fun newProject() {
+        val input = EditText(this).apply { setText("أغنية " + DateFormat.getDateInstance(DateFormat.SHORT).format(Date())) }
+        AlertDialog.Builder(this).setTitle("اسم المشروع").setView(input)
+            .setPositiveButton("إنشاء") { _, _ -> project = Project.create(this, input.text.toString()); cursor = 0f; studio() }
+            .setNegativeButton("إلغاء", null).show()
+    }
+
+    /** Home shortcuts: a new project that opens straight into one tool. */
+    private fun quickStart(what: String) {
+        val current = Project.create(this, "أغنية " + DateFormat.getDateInstance(DateFormat.SHORT).format(Date()))
+        project = current
+        cursor = 0f
+        studio()
+        when (what) {
+            "record" -> startRecording()
+            "beat" -> open(BeatActivity::class.java)
+            "play" -> open(PlayActivity::class.java)
+            else -> pickFile()
+        }
+    }
+
+    private fun open(screen: Class<out Activity>, instruments: Boolean = false) {
+        val current = project ?: return
+        player.stop()
+        startActivity(Intent(this, screen).putExtra("project", current.directory.name).putExtra("instruments", instruments))
     }
 
     private fun studio() {
@@ -102,10 +136,14 @@ class MainActivity : Activity() {
         if (chosen != null) root.addView(trackPanel(current, chosen))
 
         val transport = row().apply { gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR }
-        transport.addView(round(R.drawable.ic_stop, "إيقاف", CARD, 52) { player.stop() })
+        transport.addView(round(R.drawable.ic_fx, "المكسر", CARD, 48) { open(MixerActivity::class.java) })
+        transport.addView(round(R.drawable.ic_stop, "إيقاف", CARD, 48) {
+            // A second press returns to the beginning.
+            if (player.isPlaying) player.stop() else { player.stop(); cursor = 0f; studio() }
+        })
         transport.addView(round(R.drawable.ic_mic, "تسجيل", Color.parseColor("#DC2626"), 72) { startRecording() })
         transport.addView(round(R.drawable.ic_play, "تشغيل", GOLD, 52) {
-            work("جارٍ تجهيز المكس", { Renderer.mix(current) }) { if (it.size > 0) player.play(it) }
+            work("جارٍ تجهيز المكس", { Renderer.mix(current) }) { if (it.size > 0) player.play(it, cursor) }
         })
         transport.addView(round(R.drawable.ic_magic, "المكس الذكي", Color.parseColor("#7C3AED"), 52) { smartMix(current) })
         root.addView(transport)
@@ -117,7 +155,7 @@ class MainActivity : Activity() {
         val second = dp(14).toFloat()
         val headers = column()
         val lanes = column()
-        headers.addView(View(this), LinearLayout.LayoutParams(dp(92), dp(22)))
+        headers.addView(View(this), LinearLayout.LayoutParams(dp(92), dp(28)))
 
         var longest = 0f
         val lengths = current.tracks.map { t ->
@@ -127,7 +165,14 @@ class MainActivity : Activity() {
             length
         }
         val width = maxOf(resources.displayMetrics.widthPixels - dp(116), ((longest + 8) * second).toInt())
-        lanes.addView(Ruler(this, second), LinearLayout.LayoutParams(width, dp(22)))
+        val ruler = Ruler(this, second)
+        ruler.setOnTouchListener { view, event ->
+            view.parent.requestDisallowInterceptTouchEvent(true)
+            player.stop()
+            cursor = maxOf(0f, event.x / second)
+            true
+        }
+        lanes.addView(ruler, LinearLayout.LayoutParams(width, dp(28)))
 
         current.tracks.forEachIndexed { index, t ->
             val color = TRACK_COLORS[index % TRACK_COLORS.size]
@@ -150,6 +195,7 @@ class MainActivity : Activity() {
                 val to = ((1 - t.trimEnd / wave.seconds) * wave.peaks.size).toInt().coerceIn(from + 1, wave.peaks.size)
                 val clip = ClipView(this, wave.peaks.copyOfRange(from, to), color, t === chosen)
                 clip.setOnClickListener(select)
+                if (t === chosen) draggable(current, t, clip, second)
                 lane.addView(clip, FrameLayout.LayoutParams((lengths[index] * second).toInt().coerceAtLeast(dp(8)), MATCH).apply {
                     leftMargin = (maxOf(0, t.offsetMs) / 1000f * second).toInt()
                 })
@@ -170,7 +216,7 @@ class MainActivity : Activity() {
         playhead.post(object : Runnable {
             override fun run() {
                 if (!playhead.isAttachedToWindow) return
-                playhead.translationX = player.position * longest * second
+                playhead.translationX = (if (player.isPlaying) player.position else cursor) * second
                 playhead.postDelayed(this, 40)
             }
         })
@@ -220,6 +266,120 @@ class MainActivity : Activity() {
             }
         })
         addView(line)
+        val more = row()
+        fun extra(view: View) = more.addView(view, LinearLayout.LayoutParams(0, WRAP, 1f))
+        extra(tile(R.drawable.ic_split, "قص عند المؤشر") { split(current, t) })
+        extra(tile(R.drawable.ic_merge, "دمج") { merge(current, t) })
+        extra(tile(R.drawable.ic_mic, "إعادة التسجيل", if (t.vocal) Color.WHITE else Color.DKGRAY) {
+            if (t.vocal) confirm("استبدال هذا التسجيل بتسجيل جديد؟") { replacing = t.file; startRecording() }
+        })
+        extra(tile(R.drawable.ic_separate, "عزل الغناء") { separate(current, t) })
+        addView(more)
+    }
+
+    /** Drag the selected clip sideways to move it in the song. */
+    private fun draggable(current: Project, t: Track, clip: View, second: Float) {
+        var downX = 0f
+        var startMargin = 0
+        clip.setOnTouchListener { view, event ->
+            val params = view.layoutParams as FrameLayout.LayoutParams
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                    downX = event.rawX
+                    startMargin = params.leftMargin
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.leftMargin = maxOf(0, startMargin + (event.rawX - downX).toInt())
+                    view.layoutParams = params
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (params.leftMargin != startMargin) {
+                    player.stop()
+                    t.offsetMs = (params.leftMargin / second * 1000).toInt()
+                    current.save()
+                    studio()
+                }
+            }
+            true
+        }
+    }
+
+    private fun piece(current: Project, source: Track, name: String, audio: Audio): Track {
+        val t = Track(name, current.newFile().replace(".wav", "_${current.tracks.size}${name.hashCode()}.wav"))
+        Wav.write(current.file(t), audio)
+        t.gain = source.gain; t.pan = source.pan; t.vocal = source.vocal
+        return t
+    }
+
+    private fun split(current: Project, t: Track) {
+        player.stop()
+        // Where the cursor falls inside the original recording.
+        val at = (cursor - t.offsetMs / 1000f) * t.fx.speed + t.trimStart
+        val length = waves[t.file]?.seconds ?: return
+        if (at <= t.trimStart + 0.2f || at >= length - t.trimEnd - 0.2f)
+            return message("حرّك المؤشر أولًا", "اضغط على المسطرة فوق المسارات عند نقطة القص داخل المقطع.")
+        work("جارٍ القص", {
+            val (first, second) = Edit.split(Wav.read(current.file(t)), at)
+            val a = piece(current, t, t.name, first)
+            val b = piece(current, t, "${t.name} (٢)", second)
+            for (p in listOf(a, b)) copyFx(t, p)
+            a.offsetMs = t.offsetMs; a.trimStart = t.trimStart
+            b.offsetMs = (cursor * 1000).toInt(); b.trimEnd = t.trimEnd
+            val index = current.tracks.indexOf(t)
+            current.tracks[index] = a
+            current.tracks.add(index + 1, b)
+            current.save()
+            current.file(t).delete()
+            b.file
+        }) { selected = it; studio() }
+    }
+
+    private fun copyFx(from: Track, to: Track) {
+        for (field in Settings::class.java.declaredFields) {
+            field.isAccessible = true
+            field.set(to.fx, field.get(from.fx))
+        }
+    }
+
+    private fun merge(current: Project, t: Track) {
+        val others = current.tracks.filter { it !== t }
+        if (others.isEmpty()) return message("لا يوجد مسار آخر للدمج معه")
+        player.stop()
+        AlertDialog.Builder(this).setTitle("دمج «${t.name}» مع").setItems(others.map { it.name }.toTypedArray()) { _, i ->
+            val other = others[i]
+            work("جارٍ الدمج", {
+                // The result carries both tracks' effects, so it starts with clean settings.
+                val start = minOf(t.offsetMs, other.offsetMs)
+                val audio = Mixer.mix(listOf(t, other).map {
+                    Layer(Renderer.track(current, it), it.gain, it.pan, (it.offsetMs - start) * (RATE / 1000))
+                })
+                val merged = Track("دمج ${t.name}", current.newFile())
+                merged.vocal = t.vocal && other.vocal
+                merged.offsetMs = start
+                Wav.write(current.file(merged), Dsp.limit(audio, -0.3f))
+                current.tracks[current.tracks.indexOf(t)] = merged
+                current.tracks.remove(other)
+                current.save()
+                current.file(t).delete()
+                current.file(other).delete()
+                merged.file
+            }) { selected = it; studio() }
+        }.show()
+    }
+
+    private fun separate(current: Project, t: Track) {
+        player.stop()
+        confirm("عزل الغناء عن الموسيقى؟ النتيجة تقريبية، وتنجح أكثر مع أغاني الستيريو التي يكون المغني في وسطها.") {
+            work("جارٍ العزل", {
+                val (voice, music) = Edit.separate(Wav.read(current.file(t)))
+                val a = piece(current, t, "غناء معزول", voice).apply { vocal = true; offsetMs = t.offsetMs }
+                val b = piece(current, t, "موسيقى معزولة", music).apply { vocal = false; offsetMs = t.offsetMs }
+                t.mute = true
+                current.tracks.add(a)
+                current.tracks.add(b)
+                current.save()
+            }) { studio() }
+        }
     }
 
     private fun addTrack(current: Project) {
@@ -238,7 +398,9 @@ class MainActivity : Activity() {
         line(choice(R.drawable.ic_mic, "تسجيل صوت", TRACK_COLORS[3]) { startRecording() },
             choice(R.drawable.ic_file, "إضافة ملف", TRACK_COLORS[2]) { pickFile() })
         line(choice(R.drawable.ic_drum, "إيقاع", TRACK_COLORS[0]) { beats(false) },
-            choice(R.drawable.ic_keys, "آلة موسيقية", TRACK_COLORS[1]) { beats(true) })
+            choice(R.drawable.ic_keys, "تركيب آلات", TRACK_COLORS[1]) { beats(true) })
+        box.addView(choice(R.drawable.ic_keys, "اعزف بيدك: بيانو وجيتار ودرامز", GOLD) { open(PlayActivity::class.java) },
+            LinearLayout.LayoutParams(MATCH, dp(80)).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
         popup.show()
     }
 
@@ -274,6 +436,13 @@ class MainActivity : Activity() {
             text = "هذا المسار غناء"; setTextColor(Color.WHITE); isChecked = t.vocal
             setOnCheckedChangeListener { _, on -> t.vocal = on }
         })
+        title("أنماط جاهزة للصوت")
+        STYLES.chunked(3).forEach { group ->
+            bar(box, *group.map { style ->
+                button(style.name, BACKGROUND) { style.apply(s); current.save(); dialog?.dismiss(); effects(current, t) }
+            }.toTypedArray())
+        }
+        spinner(box, "لون الصوت", COLORS_FX, s.color) { s.color = it }
         title("غرف الصوت")
         ROOMS.chunked(3).forEach { group ->
             bar(box, *group.map { room ->
@@ -343,7 +512,14 @@ class MainActivity : Activity() {
             .setPositiveButton("تصدير") { _, _ ->
                 player.stop()
                 val chosen = format.selectedItemPosition
-                work("جارٍ التصدير", { export(this, render(), chosen, current.name) }) { message("تم الحفظ", it) }
+                work("جارٍ التصدير", { export(this, render(), chosen, current.name) }) { saved ->
+                    AlertDialog.Builder(this).setTitle("تم الحفظ").setMessage(saved.path)
+                        .setPositiveButton("مشاركة") { _, _ ->
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(saved.mime)
+                                .putExtra(Intent.EXTRA_STREAM, saved.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "مشاركة الأغنية"))
+                        }
+                        .setNegativeButton("إغلاق", null).show()
+                }
             }
             .setNegativeButton("إغلاق") { _, _ -> player.stop() }
             .show()
@@ -356,11 +532,16 @@ class MainActivity : Activity() {
             return
         }
         player.stop()
-        work("جارٍ تجهيز الموسيقى", { Renderer.mix(current) }) { backing ->
+        val old = current.tracks.firstOrNull { it.file == replacing }
+        replacing = null
+        work("جارٍ تجهيز الموسيقى", { Renderer.mix(current, old) }) { backing ->
             val t = Track("تسجيل ${current.tracks.size + 1}", current.newFile())
             t.vocal = true
             // Typical phone round-trip delay; adjustable afterwards with the sync slider.
-            if (backing.size > 0) t.offsetMs = -120
+            val from = if (old != null) maxOf(0f, old.offsetMs / 1000f) else cursor
+            t.offsetMs = (from * 1000).toInt() - if (backing.size > 0) 120 else 0
+            if (old != null) { copyFx(old, t); t.gain = old.gain; t.pan = old.pan; t.name = old.name }
+            redo = old?.file
             try {
                 recorder.start(current.file(t))
             } catch (e: Exception) {
@@ -368,7 +549,7 @@ class MainActivity : Activity() {
             }
             recording = t
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            if (backing.size > 0) player.play(backing)
+            if (backing.size > 0) player.play(backing, from)
             recordingScreen(t)
         }
     }
@@ -376,7 +557,9 @@ class MainActivity : Activity() {
     private fun recordingScreen(t: Track) {
         val root = screen()
         root.gravity = Gravity.CENTER
-        root.addView(label("● جارٍ التسجيل", 26f, Color.RED).apply { gravity = Gravity.CENTER })
+        root.addView(label("● على الهواء", 26f, Color.RED).apply { gravity = Gravity.CENTER })
+        val art = StudioArt(this)
+        root.addView(art, LinearLayout.LayoutParams(MATCH, dp(220)))
         val time = label("0:00", 56f).apply { gravity = Gravity.CENTER }
         root.addView(time)
         val meter = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
@@ -392,6 +575,7 @@ class MainActivity : Activity() {
                 time.text = "%d:%02d".format(seconds / 60, seconds % 60)
                 val level = recorder.level
                 meter.progress = ((toDb(level) + 60) / 60 * 100).toInt().coerceIn(0, 100)
+                art.level = meter.progress / 100f
                 hint.text = if (level > 0.98f) "الصوت عالٍ جدًا: أبعد الميكروفون قليلًا" else "ابدأ بثانية صمت لتنقية الضجيج بدقة"
                 meter.postDelayed(this, 100)
             }
@@ -406,7 +590,12 @@ class MainActivity : Activity() {
         player.stop()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (current.file(t).length() > RATE) {
-            current.tracks.add(t)
+            val index = current.tracks.indexOfFirst { it.file == redo }
+            if (index >= 0) {
+                current.file(current.tracks[index]).delete()
+                current.tracks[index] = t
+            } else current.tracks.add(t)
+            selected = t.file
             current.save()
         } else current.file(t).delete()
         studio()
