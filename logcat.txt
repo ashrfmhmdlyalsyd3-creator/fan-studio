@@ -1,0 +1,60 @@
+12-31 11:54:37.047   506   523 D GnssCallbackJni: gnssSetCapabilitiesCb: 65u
+12-31 11:54:37.047   506   523 D GnssCallbackJni: gnssSetSystemInfoCb: yearOfHw=2023, name=Android Studio Emulator GPS
+--
+12-31 11:54:45.330  2083  2083 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-31 11:54:45.331   506   536 I ActivityManager: Start proc 2103:com.android.camera2/u0a104 for broadcast {com.android.camera2/com.android.camera.SetActivitiesCameraReceiver}
+12-31 11:54:45.337  2081  2081 D AlertReceiver: onReceive: a=android.intent.action.BOOT_COMPLETED Intent { act=android.intent.action.BOOT_COMPLETED flg=0x89000010 cmp=com.android.calendar/.alerts.AlertReceiver (has extras) }
+12-31 11:54:45.340  1210  1210 D CellBroadcastReceiver: onReceive Intent { act=android.intent.action.BOOT_COMPLETED flg=0x89000010 cmp=com.android.cellbroadcastreceiver.module/com.android.cellbroadcastreceiver.CellBroadcastReceiver (has extras) }
+12-31 11:54:45.342  1550  1550 I CheckInBootCompletedReceiver: Received boot completed intent
+12-31 11:54:45.343  1210  2104 D CellBroadcastContentProvider: database changed: notifying observers...
+12-31 11:54:45.343  2083  2083 I AndroidRuntime: Using default boot image
+12-31 11:54:45.344  2083  2083 I AndroidRuntime: Leaving lock profiling enabled
+12-31 11:54:45.345  2083  2083 I app_process: Core platform API reporting enabled, enforcing=false
+12-31 11:54:45.346  1550  2105 I DlcClient: Binding com.android.devicelockcontroller/.storage.GlobalParametersService
+12-31 11:54:45.346  1550  1550 D GlobalParametersService: onCreate
+12-31 11:54:45.347  1857  1857 D IMSSE-JobManager: Schedule REGISTER_FCM_JOB_ID once has network connection.
+12-31 11:54:45.347  1857  1857 D IMSSE-TelephonyUtils: Can't find actived subscription for -1
+12-31 11:54:45.347  1857  1857 D CompatibilityChangeReporter: Compat change id reported: 194532703; UID 10094; state: ENABLED
+12-31 11:54:45.347  1857  1857 D CompatibilityChangeReporter: Compat change id reported: 253665015; UID 10094; state: ENABLED
+12-31 11:54:45.347  1550  2105 I DeviceCheckInHelper: enqueueDeviceCheckInWork with delay: PT0S
+12-31 11:54:45.350   506  1669 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-31 11:54:45.350   506  1669 D PackageManager: Clear ephemeral installer activity
+12-31 11:54:45.351  2083  2083 I app_process: Using CollectorTypeCC GC.
+12-31 11:54:45.351  2103  2103 I android.camera2: Using CollectorTypeCC GC.
+12-31 11:54:45.352  2103  2103 W android.camera2: Unexpected CPU variant for x86: x86_64.
+12-31 11:54:45.352  2103  2103 W android.camera2: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-31 11:54:45.352  2103  2103 E android.camera2: Not starting debugger since process cannot load the jdwp agent.
+--
+12-31 11:54:45.738  2083  2083 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-31 11:54:45.749   796   861 D StylusManager: Stylus InputDevice changed: 14 virtio_input_multi_touch_11
+12-31 11:54:45.749   506   599 I InputReader: Reconfiguring input devices, changes=KEYBOARD_LAYOUTS
+12-31 11:54:45.754   506   534 W WindowMagnificationMgr: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-31 11:54:45.754  2083  2083 D UiAutomationConnection: Created on user UserHandle{0}
+12-31 11:54:45.759   796   861 D StylusManager: Stylus InputDevice changed: 10 virtio_input_multi_touch_7
+12-31 11:54:45.759   796   861 D StylusManager: Stylus InputDevice changed: 9 virtio_input_multi_touch_6
+12-31 11:54:45.759   796   861 D StylusManager: Stylus InputDevice changed: 11 virtio_input_multi_touch_8
+12-31 11:54:45.759   796   861 D StylusManager: Stylus InputDevice changed: 8 virtio_input_multi_touch_5
+12-31 11:54:45.761   796   861 D StylusManager: Stylus InputDevice changed: 14 virtio_input_multi_touch_11
+12-31 11:54:45.761   796   861 D StylusManager: Stylus InputDevice changed: 10 virtio_input_multi_touch_7
+12-31 11:54:45.761   796   861 D StylusManager: Stylus InputDevice changed: 9 virtio_input_multi_touch_6
+12-31 11:54:45.762   506   534 W VoiceInteractionManager: no available voice recognition services found for user 0
+12-31 11:54:45.763   796   861 D StylusManager: Stylus InputDevice changed: 11 virtio_input_multi_touch_8
+12-31 11:54:45.763   796   861 D StylusManager: Stylus InputDevice changed: 8 virtio_input_multi_touch_5
+12-31 11:54:45.763   796   861 D StylusManager: Stylus InputDevice changed: 7 virtio_input_multi_touch_4
+--
+12-31 11:55:29.233  2083  2083 I AndroidRuntime: VM exiting with result code 0.
+12-31 11:55:29.234   506   520 I ActivityManager: Force stopping com.fan.studio appid=10141 user=0: finished inst
+12-31 11:55:29.236   506   520 E ActivityManager: Unable to freeze binder for 2165: -11
+12-31 11:55:29.237   506   520 I ActivityManager: Killing 2165:com.fan.studio/u0a141 (adj 0): stop com.fan.studio due to finished inst
+12-31 11:55:29.237   506   524 D DisplayManagerService: Drop pending events for gone uid 10141
+12-31 11:55:29.237   451  2031 I ResourceManagerMetrics: pushConcurrentUsageReport: No Video Codec Entry for Application[pid(2165): uid(10141)]
+12-31 11:55:29.237   451  2031 I ResourceManagerMetrics: pushConcurrentUsageReport: Concurrent Codec Usage Report for the Process[pid(2165): uid(10141)] is Peak { AudioEnc[ SW: 1 ] AudioDec[ SW: 1 ]  SW: 1 ] } Peak Pixels: 0
+12-31 11:55:29.416     0     0 I binder  : 506:520 ioctl 400c620e 715819fc5930 returned -11
+12-31 11:55:29.418     0     0 I binder  : 506:520 ioctl 400c620e 715819fc5930 returned -11
+12-31 11:55:29.242   506   506 D BatterySaverPolicy: accessibility changed to false, updating policy.
+12-31 11:55:29.244   506   535 E IPCThreadState: Binder transaction failure: 133967/29189/-22
+12-31 11:55:29.244   506   535 W ActivityManager: Error shutting down UiAutomationConnection
+12-31 11:55:29.423     0     0 I binder  : 535:506 cannot find target node
+12-31 11:55:29.424     0     0 I binder  : 506:535 transaction async to 0:0 failed 133967/29189/-22, size 88-0 line 3210
+12-31 11:55:29.252   470   470 D BufferPoolAccessor2.0: bufferpool2 0x78bd986d1038 : 0(0 size) total buffers - 0(0 size) used buffers - 83/86 (recycle/alloc) - 3/86 (fetch/transfer)
+12-31 11:55:29.252   470   470 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x78bd986d1038 cached: 0/0M, 0/0% in use; allocs: 86, 97% recycled; transfers: 86, 97% unfetched
