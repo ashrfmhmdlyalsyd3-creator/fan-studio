@@ -96,6 +96,7 @@ class AppTest {
             Thread.sleep(500)
         }
         shot("studio", Intent(context, MainActivity::class.java).putExtra("project", p.directory.name))
+        shot("voice", Intent(context, MainActivity::class.java).putExtra("project", p.directory.name).putExtra("voice", true))
         shot("beat", Intent(context, BeatActivity::class.java).putExtra("project", p.directory.name))
         shot("mixer", Intent(context, MixerActivity::class.java).putExtra("project", p.directory.name))
         shot("play", Intent(context, PlayActivity::class.java).putExtra("project", p.directory.name))

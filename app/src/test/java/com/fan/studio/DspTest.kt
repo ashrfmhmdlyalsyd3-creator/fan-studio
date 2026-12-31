@@ -213,4 +213,15 @@ class DspTest {
         val y = Mixer.process(Audio(loud), Settings().apply { vocalPreset(); bass = 9f; presence = 9f })
         assertTrue("peak ${y.peak()}", y.peak() <= db(-1f) + 1e-4f)
     }
+
+    @Test fun everyWorldMixIsCleanAndKeepsAutotune() {
+        val voice = Audio(sung(2f) { 233f })
+        for (mix in MIXES) {
+            val s = Settings().apply { tune = 1f; scale = 1; key = 2 }
+            s.applyMix(mix)
+            assertTrue(mix.name, s.tune == 1f && s.scale == 1 && s.key == 2)
+            val y = Mixer.process(voice, s)
+            assertTrue(mix.name, y.peak() > 0.1f && y.peak() <= db(-1f) + 1e-4f)
+        }
+    }
 }

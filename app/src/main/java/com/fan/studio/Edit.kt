@@ -26,6 +26,27 @@ val STYLES = listOf(
     VoiceStyle("كورال") { vocalPreset(); chorus = 0.7f; reverb = 0.3f; color = 5 },
 )
 
+/** Mixes in the manner of well-known kinds of record. They leave the autotune setting alone. */
+val MIXES = listOf(
+    VoiceStyle("استديو نقي") { vocalPreset(); reverb = 0.06f; room = 0.2f },
+    VoiceStyle("بوب عالمي") { vocalPreset(); presence = 2.5f; treble = 3f; compress = 0.5f; delay = 0.08f; delayTime = 0.25f },
+    VoiceStyle("هيب هوب وتراب") { vocalPreset(); compress = 0.65f; presence = 3f; treble = 2.5f; bass = 1.5f; reverb = 0.07f; delay = 0.18f; delayTime = 0.33f },
+    VoiceStyle("آر أند بي ناعم") { vocalPreset(); treble = 2f; reverb = 0.22f; room = 0.55f; delay = 0.1f; delayTime = 0.35f },
+    VoiceStyle("روك قوي") { vocalPreset(); compress = 0.65f; presence = 4f; warmth = 0.25f; delay = 0.1f; delayTime = 0.12f },
+    VoiceStyle("أفرو بيت") { vocalPreset(); treble = 2.5f; chorus = 0.15f; delay = 0.12f; delayTime = 0.22f },
+    VoiceStyle("طربي دافئ") { vocalPreset(); treble = 0.5f; warmth = 0.15f; reverb = 0.28f; room = 0.7f; delay = 0.1f; delayTime = 0.3f },
+    VoiceStyle("لوفاي هادئ") { vocalPreset(); presence = -1f; treble = -5f; warmth = 0.4f; reverb = 0.18f },
+)
+
+/** Applies a mix while keeping the singer's own autotune choice. */
+fun Settings.applyMix(mix: VoiceStyle) {
+    val strength = tune
+    val note = key
+    val notes = scale
+    mix.apply(this)
+    tune = strength; key = note; scale = notes
+}
+
 object Edit {
     /** Cuts raw audio in two at [seconds]. */
     fun split(a: Audio, seconds: Float): Pair<Audio, Audio> {

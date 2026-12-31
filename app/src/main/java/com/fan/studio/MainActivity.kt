@@ -36,6 +36,8 @@ class MainActivity : Activity() {
         val saved = state?.getString("project") ?: intent.getStringExtra("project")
         project = saved?.let { Project.load(File(Project.root(this), it)) }
         if (project == null) home() else studio()
+        // Lets the device test open the autotune window.
+        if (intent.getBooleanExtra("voice", false)) project?.let { p -> p.tracks.firstOrNull { it.vocal }?.let { voiceDialog(p, it) } }
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -266,6 +268,7 @@ class MainActivity : Activity() {
             }
         })
         addView(line)
+        addView(button("🎤 الأوتوتون والمكسات العالمية", GOLD) { voiceDialog(current, t) })
         val more = row()
         fun extra(view: View) = more.addView(view, LinearLayout.LayoutParams(0, WRAP, 1f))
         extra(tile(R.drawable.ic_split, "قص عند المؤشر") { split(current, t) })
@@ -427,6 +430,43 @@ class MainActivity : Activity() {
     private fun detectKey(current: Project): Pair<Int, Int>? {
         fun raw(vocal: Boolean) = current.tracks.filter { it.vocal == vocal }.map { Wav.read(current.file(it)).left }
         return Voice.detectKey(raw(true).map { Studio.level(it) }, raw(false))
+    }
+
+    /** Autotune on a drag bar, and ready mixes. */
+    private fun voiceDialog(current: Project, t: Track) {
+        player.stop()
+        // Opening this for a track means it is singing.
+        t.vocal = true
+        val s = t.fx
+        val box = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        var dialog: AlertDialog? = null
+        fun reopen() { current.save(); dialog?.dismiss(); voiceDialog(current, t) }
+        box.addView(label("قوة الأوتوتون: اسحب الشريط", 16f, GOLD))
+        slider(box, "بسيط ← وسط ← كامل", 0f, 1f, s.tune) { s.tune = it }
+        bar(box, button("بدون", BACKGROUND) { s.tune = 0f; reopen() },
+            button("بسيط", BACKGROUND) { s.tune = 0.25f; s.scale = 0; reopen() },
+            button("وسط", BACKGROUND) { s.tune = 0.55f; s.scale = 0; reopen() },
+            button("كامل", BACKGROUND) {
+                // The hard effect sounds best on the song's own scale.
+                work("جارٍ تحليل النغمات", { detectKey(current) }) { found ->
+                    if (found != null) { s.key = found.first; s.scale = found.second }
+                    s.tune = 1f
+                    reopen()
+                }
+            })
+        box.addView(label("مكسات عالمية", 16f, GOLD))
+        MIXES.chunked(2).forEach { group ->
+            bar(box, *group.map { mix -> button(mix.name, BACKGROUND) {
+                s.applyMix(mix); current.save()
+                work("جارٍ تطبيق «${mix.name}»", { Renderer.track(current, t) }) { player.play(it) }
+            } }.toTypedArray())
+        }
+        bar(box, button("▶ استمع", GOLD) { work("جارٍ معالجة الصوت", { Renderer.track(current, t) }) { player.play(it) } },
+            button("■ إيقاف", BACKGROUND) { player.stop() })
+        dialog = AlertDialog.Builder(this).setTitle(t.name).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("تم", null)
+            .setOnDismissListener { player.stop(); current.save() }
+            .show()
     }
 
     private fun effects(current: Project, t: Track) {
