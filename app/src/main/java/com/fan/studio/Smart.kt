@@ -26,10 +26,7 @@ object SmartMix {
     private const val VOICE_LEAD = 1.5f
 
     fun voice(s: Settings) {
-        val tune = s.tune
         s.vocalPreset()
-        // A clearly audible but natural correction unless the singer chose their own strength.
-        s.tune = if (tune > 0f) tune else 0.7f
     }
 
     /** Gives the music a little space where the voice needs to be heard. */

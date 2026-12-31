@@ -161,7 +161,7 @@ class DspTest {
         val body = rms(y.left, RATE * 2, RATE * 3)
         println("      loudness ${Dsp.loudness(Audio(x))} -> $loud, voice/noise ${toDb(rms(x, RATE * 2, RATE * 3) / rms(x, RATE / 4, RATE * 3 / 4))} -> ${toDb(body / gap)} dB")
         assertTrue("loudness $loud", loud > -22f && loud < -10f)
-        assertTrue(toDb(body / gap) > 40f)
+        assertTrue(toDb(body / gap) > 33f)
     }
 
     @Test fun musicStepsBackForTheVoice() {
@@ -173,5 +173,44 @@ class DspTest {
         val ducked = Mixer.mix(listOf(Layer(voice, 1f, 0f, 0, true), Layer(music, 1f, 0f, 0, false, 0.7f)))
         val alone = FloatArray(RATE * 2) { ducked.left[it] - voice.left[it] }
         assertTrue(rms(alone, RATE / 4, RATE * 3 / 4) < rms(alone, RATE * 7 / 4, RATE * 2) * 0.8f)
+    }
+
+    /** Share of the signal that is not a harmonic of [f0]: roughness and clicks land here. */
+    private fun dirt(x: FloatArray, f0: Float): Float {
+        val from = RATE / 2
+        val n = RATE
+        var total = 0.0
+        for (i in from until from + n) total += (x[i] * x[i]).toDouble()
+        var clean = 0.0
+        for (h in 1..12) {
+            var c = 0.0
+            var s = 0.0
+            for (i in from until from + n) {
+                val w = 2 * PI * f0 * h * i / RATE
+                c += x[i] * cos(w); s += x[i] * sin(w)
+            }
+            clean += 2 * (c * c + s * s) / n
+        }
+        return (10 * log10(maxOf(total - clean, 1e-12) / total)).toFloat()
+    }
+
+    @Test fun naturalAutotuneStaysSmooth() {
+        for (off in floatArrayOf(0f, 30f, -30f)) {
+            val start = 220f * 2f.pow(off / 1200f)
+            val x = FloatArray(RATE * 2) { i -> var v = 0.0; for (h in 1..12) v += sin(2 * PI * start * h * i / RATE) / h; (v * 0.15).toFloat() }
+            val y = Voice.autotune(x, 0, SCALES[0].second, 0.45f)
+            val got = hz(y.copyOfRange(RATE / 2, RATE * 3 / 2))
+            val expected = start * 2f.pow((hz(y) .let { 1200 * log2(it / start) }) / 1200f)
+            val noise = dirt(y, expected)
+            println("      $off cents off -> ${cents(got, 220f)} cents, roughness $noise dB")
+            assertTrue("rough $noise", noise < -25f)
+            assertTrue(abs(cents(got, 220f)) <= abs(off) * 0.35f + 4f)
+        }
+    }
+
+    @Test fun processedVoiceNeverClips() {
+        val loud = sung(3f) { 220f }.let { x -> FloatArray(x.size) { x[it] * 3f } }
+        val y = Mixer.process(Audio(loud), Settings().apply { vocalPreset(); bass = 9f; presence = 9f })
+        assertTrue("peak ${y.peak()}", y.peak() <= db(-1f) + 1e-4f)
     }
 }

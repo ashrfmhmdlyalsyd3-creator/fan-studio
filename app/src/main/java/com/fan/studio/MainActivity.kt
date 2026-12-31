@@ -414,12 +414,7 @@ class MainActivity : Activity() {
         if (current.tracks.none { it.vocal }) return message("لا يوجد مسار غناء", "سجّل صوتك، أو افتح المؤثرات في مسار وفعّل «هذا المسار غناء».")
         confirm("سيغيّر المكس الذكي إعدادات المسارات. متابعة؟") {
             work("جارٍ تحليل المسارات ومزجها", {
-                val tuned = current.tracks.filter { it.vocal && it.fx.tune > 0 }.toSet()
                 current.tracks.forEach { if (it.vocal) SmartMix.voice(it.fx) else SmartMix.music(it.fx) }
-                // Find the song's key once, unless the singer already set it on a tuned track.
-                if (tuned.isEmpty()) detectKey(current)?.let { (key, scale) ->
-                    current.tracks.filter { it.vocal }.forEach { it.fx.key = key; it.fx.scale = scale }
-                }
                 val gains = SmartMix.gains(current.tracks.map { Renderer.track(current, it) }, current.tracks.map { it.vocal })
                 current.tracks.forEachIndexed { i, t -> t.gain = gains[i] }
                 current.save()
@@ -482,7 +477,7 @@ class MainActivity : Activity() {
         title("تصحيح النغمة التلقائي (الأوتوتون)")
         box.addView(button("🎯 اكتشف المقام من الأغنية", BACKGROUND) {
             work("جارٍ تحليل النغمات", { detectKey(current) ?: error("لم أجد نغمات واضحة") }) { (key, scale) ->
-                s.key = key; s.scale = scale; if (s.tune == 0f) s.tune = 0.7f
+                s.key = key; s.scale = scale; if (s.tune == 0f) s.tune = 0.45f
                 current.save(); dialog?.dismiss(); effects(current, t)
                 message("المقام المقترح", KEYS[key] + " " + SCALES[scale].first)
             }

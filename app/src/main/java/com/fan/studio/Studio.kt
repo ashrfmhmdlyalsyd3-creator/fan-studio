@@ -38,7 +38,7 @@ object Studio {
             val v = abs(x[minOf(i + RATE / 200, x.size - 1)])
             val c = if (v > level) up else down
             level = c * level + (1 - c) * v
-            val gain = if (level >= threshold) 1f else (level / threshold).pow(amount * 1.5f).coerceAtLeast(db(-18f))
+            val gain = if (level >= threshold) 1f else (level / threshold).pow(amount * 1.5f).coerceAtLeast(db(-10f))
             x[i] * gain
         }
     }
@@ -47,7 +47,7 @@ object Studio {
         val engine = Neural.engine ?: return Dsp.denoise(x, amount)
         val clean = engine(x)
         // Keep a little of the original: the network was trained on speech and can thin out singing.
-        val wet = (0.4f + 0.55f * amount).coerceAtMost(0.95f)
+        val wet = (0.3f + 0.6f * amount).coerceAtMost(0.9f)
         return FloatArray(x.size) { x[it] * (1 - wet) + clean[it] * wet }
     }
 

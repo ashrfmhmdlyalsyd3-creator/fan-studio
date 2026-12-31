@@ -159,8 +159,10 @@ fun Activity.round(res: Int, description: String, fill: Int, size: Int, action: 
     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill) }
     setColorFilter(if (fill == GOLD) Color.BLACK else Color.WHITE)
     val pad = dp(size / 4)
+    // Five buttons (276 dp) must fit side by side on narrow phones too.
+    val side = (((resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 276) / 10).coerceIn(2, 12)
     setPadding(pad, pad, pad, pad)
-    layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { setMargins(dp(12), dp(4), dp(12), dp(4)) }
+    layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { setMargins(dp(side), dp(4), dp(side), dp(4)) }
     setOnClickListener { action() }
 }
 

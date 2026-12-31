@@ -130,14 +130,13 @@ object Voice {
 
     /**
      * Snaps a sung line to the scale. [strength] sets both how far notes are pulled and how fast:
-     * low values keep slides and vibrato, 1 gives the hard robotic effect. The pitch is changed by
-     * pitch-synchronous overlap-add, which keeps the voice's own timbre.
+     * low values keep slides and vibrato, 1 gives the hard robotic effect.
      */
     fun autotune(x: FloatArray, key: Int, scale: IntArray, strength: Float): FloatArray {
         if (strength <= 0f || x.size < RATE / 4) return x
         val notes = melody(x)
         val amount = minOf(1f, 0.45f + 0.65f * strength)
-        val tau = 0.14f * (1 - strength) * (1 - strength)
+        val tau = 0.22f * (1 - strength) * (1 - strength)
         val alpha = if (tau < 0.002f) 1f else 1f - exp(-(HOP / RATE.toFloat()) / tau)
         val shift = FloatArray(notes.size)
         var target = Int.MIN_VALUE
@@ -156,85 +155,82 @@ object Voice {
             correction = if (fresh) wanted * maxOf(alpha, 0.5f) else correction + (wanted - correction) * alpha
             shift[i] = correction
         }
-        val out = x.copyOf()
-        var i = 0
-        while (i < notes.size) {
-            if (notes[i].isNaN()) {
-                i++
-                continue
-            }
-            var j = i
-            while (j < notes.size && !notes[j].isNaN()) j++
-            shiftRun(x, out, notes, shift, i, j)
-            i = j
-        }
-        return out
+        return retune(x, notes, shift)
     }
 
-    /** Re-pitches one voiced stretch (hops [first] until [end]) and cross-fades it into [out]. */
-    private fun shiftRun(x: FloatArray, out: FloatArray, notes: FloatArray, shift: FloatArray, first: Int, end: Int) {
-        val from = first * HOP
-        val to = minOf(x.size, end * HOP)
-        fun hop(at: Int) = (at / HOP).coerceIn(first, end - 1)
-        fun period(at: Int) = (RATE / (440f * 2f.pow((notes[hop(at)] - 69) / 12f))).toInt().coerceIn(40, 800)
-        if (to - from < 2 * period(from)) return
-        // One analysis mark per period, each placed where the wave looks most like the previous one.
-        val marks = mutableListOf<Int>()
-        var mark = from
-        for (k in from until minOf(to, from + period(from))) if (x[k] > x[mark]) mark = k
-        while (mark < to) {
-            marks.add(mark)
-            val p = period(mark)
-            var best = mark + p
-            var score = -Float.MAX_VALUE
-            for (candidate in (mark + p - p / 8)..(mark + p + p / 8)) {
-                var dot = 0f
-                var energy = 1e-9f
-                var k = -p / 2
-                while (k < p / 2) {
-                    val a = mark + k
-                    val b = candidate + k
-                    if (a >= 0 && b >= 0 && a < x.size && b < x.size) {
-                        dot += x[a] * x[b]
-                        energy += x[b] * x[b]
-                    }
-                    k += 2
+    private fun read(x: FloatArray, at: Float): Float {
+        val j = floor(at).toInt()
+        val f = at - j
+        fun s(k: Int) = x[k.coerceIn(0, x.size - 1)]
+        val a = s(j - 1)
+        val b = s(j)
+        val c = s(j + 1)
+        val d = s(j + 2)
+        return b + 0.5f * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
+    }
+
+    /** The jump, close to one [period], after which the wave looks most like it does at [at]. */
+    private fun cycle(x: FloatArray, at: Int, period: Int, direction: Int): Int {
+        var best = period
+        var score = -2f
+        for (d in (period - period / 8)..(period + period / 8)) {
+            var dot = 0f
+            var one = 1e-9f
+            var two = 1e-9f
+            var k = 0
+            while (k < period) {
+                val a = at + k
+                val b = at + direction * d + k
+                if (a >= 0 && b >= 0 && a < x.size && b < x.size) {
+                    dot += x[a] * x[b]; one += x[a] * x[a]; two += x[b] * x[b]
                 }
-                val value = dot / sqrt(energy)
-                if (value > score) {
-                    score = value
-                    best = candidate
-                }
+                k += 2
             }
-            mark = best
-        }
-        val length = to - from
-        val sum = FloatArray(length)
-        val weight = FloatArray(length)
-        var time = marks[0].toFloat()
-        var index = 0
-        while (time < to) {
-            val at = time.toInt()
-            while (index + 1 < marks.size && abs(marks[index + 1] - at) <= abs(marks[index] - at)) index++
-            val source = marks[index]
-            val p = period(source)
-            for (k in -p..p) {
-                val t = at + k - from
-                val s = source + k
-                if (t < 0 || t >= length || s < 0 || s >= x.size) continue
-                val w = (0.5 + 0.5 * cos(PI * k / p)).toFloat()
-                sum[t] += x[s] * w
-                weight[t] += w
+            val value = dot / sqrt(one * two)
+            if (value > score) {
+                score = value
+                best = d
             }
-            time += p / 2f.pow(shift[hop(at)] / 12f)
         }
-        val fade = minOf(RATE / 200, length / 4)
-        for (t in 0 until length) {
-            if (weight[t] < 0.05f) continue
-            val y = sum[t] / maxOf(weight[t], 0.6f)
-            val blend = minOf(1f, t / fade.toFloat(), (length - t) / fade.toFloat()) * minOf(1f, weight[t] / 0.5f)
-            out[from + t] = x[from + t] * (1 - blend) + y * blend
+        return best
+    }
+
+    /**
+     * Changes pitch by reading the recording slightly faster or slower, and skipping or repeating one whole
+     * cycle when the reading point drifts. The wave is never cut into grains, so the voice stays smooth.
+     */
+    private fun retune(x: FloatArray, notes: FloatArray, shift: FloatArray): FloatArray {
+        val out = FloatArray(x.size)
+        var offset = 0f
+        var previous = 0f
+        var fade = 0
+        var length = 1
+        var period = 480
+        for (i in x.indices) {
+            val at = i / HOP.toFloat()
+            val n = at.toInt().coerceAtMost(notes.size - 1)
+            val next = minOf(n + 1, notes.size - 1)
+            val semitones = shift[n] + (shift[next] - shift[n]) * (at - n)
+            if (!notes[n].isNaN()) period = (RATE / (440f * 2f.pow((notes[n] - 69) / 12f))).toInt().coerceIn(48, 700)
+            val step = if (semitones == 0f) 0f else 2f.pow(semitones / 12f) - 1f
+            offset += step
+            previous += step
+            if (fade == 0 && abs(offset) > period * 0.6f) {
+                val direction = if (offset > 0) -1 else 1
+                val jump = cycle(x, (i + offset).toInt(), period, direction)
+                previous = offset
+                offset += direction * jump
+                length = period
+                fade = length
+            }
+            val now = read(x, i + offset)
+            out[i] = if (fade > 0) {
+                val old = fade / length.toFloat()
+                fade--
+                now * (1 - old) + read(x, i + previous) * old
+            } else now
         }
+        return out
     }
 
     private val MAJOR = floatArrayOf(6.35f, 2.23f, 3.48f, 2.33f, 4.38f, 4.09f, 2.52f, 5.19f, 2.39f, 3.66f, 2.29f, 2.88f)

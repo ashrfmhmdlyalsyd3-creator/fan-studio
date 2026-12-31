@@ -32,9 +32,11 @@ class Settings {
     var duck = 0f
 
     fun vocalPreset() {
-        level = true; denoise = 0.6f; lowCut = true; deRoom = 0.45f; autoEq = 0.7f; ride = 0.6f
-        lowMid = -1.5f; presence = 2f; treble = 2.5f; compress = 0.5f; deEss = 0.45f; warmth = 0.3f
-        reverb = 0.14f; room = 0.4f
+        level = true; denoise = 0.35f; lowCut = true; deRoom = 0.25f; autoEq = 0.45f; ride = 0.5f
+        lowMid = -1.5f; presence = 1.5f; treble = 1.5f; compress = 0.35f; deEss = 0.4f; warmth = 0f
+        reverb = 0.12f; room = 0.4f
+        // Natural correction: to the nearest semitone only, slow enough to keep slides and vibrato.
+        tune = 0.45f; scale = 0
     }
 }
 
@@ -64,7 +66,9 @@ object Mixer {
             y = Dsp.modulate(y, s.flanger, 0.003f, 0.002f, 0.25f, 0.5f)
             Dsp.delay(y, s.delayTime, s.delay)
         }
-        return Dsp.reverb(a, s.reverb, s.room)
+        val out = Dsp.reverb(a, s.reverb, s.room)
+        // Never hand a clipping signal to the speaker.
+        return if (out.peak() > db(-1f)) Dsp.limit(out, -1f) else out
     }
 
     fun mix(layers: List<Layer>): Audio {

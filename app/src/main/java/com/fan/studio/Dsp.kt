@@ -233,12 +233,20 @@ object Dsp {
             while (queue[head] < i) head++
             low[i] = need[queue[head]]
         }
+        // Average the last [ahead] values: every one of them already covers this sample, so no overshoot.
+        var sum = 0.0
+        val ramp = FloatArray(a.size)
+        for (i in 0 until a.size) {
+            sum += low[i]
+            if (i > ahead) sum -= low[i - ahead - 1]
+            ramp[i] = (sum / minOf(i + 1, ahead + 1)).toFloat()
+        }
         val release = follow(0.08f)
         var gain = 1f
         val l = FloatArray(a.size)
         val r = if (a.mono) l else FloatArray(a.size)
         for (i in 0 until a.size) {
-            gain = if (low[i] < gain) low[i] else release * gain + (1 - release) * low[i]
+            gain = if (ramp[i] < gain) ramp[i] else release * gain + (1 - release) * ramp[i]
             l[i] = (a.left[i] * gain).coerceIn(-top, top)
             if (!a.mono) r[i] = (a.right[i] * gain).coerceIn(-top, top)
         }
