@@ -28,15 +28,15 @@ object SmartMix {
     fun voice(s: Settings) {
         val tune = s.tune
         s.vocalPreset()
-        // A light correction unless the singer already chose their own strength.
-        s.tune = if (tune > 0f) tune else 0.35f
-        s.scale = if (tune > 0f) s.scale else 0
+        // A clearly audible but natural correction unless the singer chose their own strength.
+        s.tune = if (tune > 0f) tune else 0.7f
     }
 
     /** Gives the music a little space where the voice needs to be heard. */
     fun music(s: Settings) {
-        s.presence = -2.5f
+        s.presence = -1.5f
         s.lowMid = -1f
+        s.duck = 0.7f
     }
 
     /** Track gains that balance the already processed tracks. [voices] marks which ones are singing. */
@@ -48,7 +48,7 @@ object SmartMix {
             if (level <= -69f) return@mapIndexed 1f
             val target = if (voices[i]) -18f + VOICE_LEAD - 10f * kotlin.math.log10(singers.toFloat())
             else -18f - 10f * kotlin.math.log10(backing.toFloat())
-            db(target - level).coerceIn(0.1f, 2f)
+            db(target - level).coerceIn(0.05f, 8f)
         }
     }
 }

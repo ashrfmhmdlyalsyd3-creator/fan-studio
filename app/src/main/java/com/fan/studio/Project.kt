@@ -27,6 +27,8 @@ private fun fxJson(s: Settings) = JSONObject()
     .put("deEss", s.deEss.toDouble()).put("reverb", s.reverb.toDouble()).put("room", s.room.toDouble())
     .put("delay", s.delay.toDouble()).put("delayTime", s.delayTime.toDouble()).put("chorus", s.chorus.toDouble())
     .put("flanger", s.flanger.toDouble()).put("semitones", s.semitones.toDouble()).put("speed", s.speed.toDouble()).put("color", s.color)
+    .put("level", s.level).put("deRoom", s.deRoom.toDouble()).put("autoEq", s.autoEq.toDouble()).put("ride", s.ride.toDouble())
+    .put("warmth", s.warmth.toDouble()).put("duck", s.duck.toDouble())
 
 private fun JSONObject.f(name: String, fallback: Float = 0f) = optDouble(name, fallback.toDouble()).toFloat()
 
@@ -73,6 +75,8 @@ class Project(val directory: File, var name: String) {
                     treble = j.f("treble"); compress = j.f("compress"); deEss = j.f("deEss"); reverb = j.f("reverb")
                     room = j.f("room", 0.5f); delay = j.f("delay"); delayTime = j.f("delayTime", 0.3f)
                     chorus = j.f("chorus"); flanger = j.f("flanger"); semitones = j.f("semitones"); speed = j.f("speed", 1f); color = j.optInt("color")
+                    level = j.optBoolean("level"); deRoom = j.f("deRoom"); autoEq = j.f("autoEq"); ride = j.f("ride")
+                    warmth = j.f("warmth"); duck = j.f("duck")
                 }
                 project.tracks.add(t)
             }
@@ -96,6 +100,7 @@ object Renderer {
             }
             // Old versions of the same track are no longer needed.
             cache.keys.removeAll { it.startsWith(t.file + ":") }
+            Rnnoise.install()
             Mixer.process(audio, t.fx)
         }
     }
@@ -103,6 +108,6 @@ object Renderer {
     fun mix(project: Project, skip: Track? = null): Audio {
         val solo = project.tracks.any { it.solo }
         val active = project.tracks.filter { it !== skip && !it.mute && (!solo || it.solo) }
-        return Mixer.mix(active.map { Layer(track(project, it), it.gain, it.pan, it.offsetMs * (RATE / 1000)) })
+        return Mixer.mix(active.map { Layer(track(project, it), it.gain, it.pan, it.offsetMs * (RATE / 1000), t.vocal, t.fx.duck) })
     }
 }

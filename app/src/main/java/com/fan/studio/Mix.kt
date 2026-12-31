@@ -22,31 +22,44 @@ class Settings {
     var semitones = 0f
     var speed = 1f
     var color = 0
+    /** Match the working level before processing. */
+    var level = false
+    var deRoom = 0f
+    var autoEq = 0f
+    var ride = 0f
+    var warmth = 0f
+    /** For music tracks: how much to step back while the voice sings. */
+    var duck = 0f
 
     fun vocalPreset() {
-        denoise = 0.5f; lowCut = true; lowMid = -2f; presence = 3f; treble = 2.5f
-        compress = 0.5f; deEss = 0.4f; reverb = 0.18f; room = 0.45f
+        level = true; denoise = 0.6f; lowCut = true; deRoom = 0.45f; autoEq = 0.7f; ride = 0.6f
+        lowMid = -1.5f; presence = 2f; treble = 2.5f; compress = 0.5f; deEss = 0.45f; warmth = 0.3f
+        reverb = 0.14f; room = 0.4f
     }
 }
 
-class Layer(val audio: Audio, val gain: Float, val pan: Float, val offset: Int)
+class Layer(val audio: Audio, val gain: Float, val pan: Float, val offset: Int, val vocal: Boolean = false, val duck: Float = 0f)
 
 object Mixer {
     fun process(input: Audio, s: Settings): Audio {
         var a = input.map { x ->
-            var y = x
-            if (s.denoise > 0) y = Dsp.denoise(y, s.denoise)
-            if (s.lowCut) y = Biquad.highPass(85f).run(y)
+            var y = if (s.level) Studio.level(x) else x
+            y = Studio.denoise(y, s.denoise)
+            if (s.lowCut) y = Biquad.highPass(85f).run(Biquad.highPass(85f).run(y))
+            y = Studio.deRoom(y, s.deRoom)
             if (s.tune > 0) y = Voice.autotune(y, s.key, SCALES[s.scale].second, s.tune)
             if (s.semitones != 0f || s.speed != 1f) y = Voice.pitchAndSpeed(y, s.semitones, s.speed)
+            y = Studio.autoEq(y, s.autoEq)
             if (s.bass != 0f) y = Biquad.shelf(120f, s.bass, false).run(y)
             if (s.lowMid != 0f) y = Biquad.peak(350f, s.lowMid).run(y)
             if (s.presence != 0f) y = Biquad.peak(3500f, s.presence, 0.8f).run(y)
             if (s.treble != 0f) y = Biquad.shelf(9000f, s.treble, true).run(y)
-            colorFx(Dsp.deEss(y, s.deEss), s.color)
+            colorFx(Studio.ride(Dsp.deEss(y, s.deEss), s.ride), s.color)
         }
+        // Studio chains compress twice: a fast stage for peaks, then a slower one for body.
+        if (s.level && s.compress > 0) a = Dsp.compress(a, -12f, 4f, 0.001f, 0.06f, 1.5f)
         if (s.compress > 0) a = Dsp.compress(a, -12f - 18f * s.compress, 2f + 4f * s.compress, makeup = 8f * s.compress)
-        a = a.map { x ->
+        a = a.map { x -> Studio.warmth(x, s.warmth) }.map { x ->
             var y = Dsp.modulate(x, s.chorus, 0.018f, 0.004f, 0.8f, 0f)
             y = Dsp.modulate(y, s.flanger, 0.003f, 0.002f, 0.25f, 0.5f)
             Dsp.delay(y, s.delayTime, s.delay)
@@ -58,14 +71,21 @@ object Mixer {
         val length = layers.maxOfOrNull { it.offset + it.audio.size } ?: 0
         val l = FloatArray(length)
         val r = FloatArray(length)
+        // The sum of all singing drives the music's ducking.
+        val singing = FloatArray(if (layers.any { it.duck > 0 }) length else 0)
+        if (singing.isNotEmpty()) for (layer in layers) if (layer.vocal) for (i in 0 until layer.audio.size) {
+            val at = i + layer.offset
+            if (at in singing.indices) singing[at] += layer.audio.left[i] * layer.gain
+        }
         for (layer in layers) {
+            val audio = if (layer.vocal || singing.isEmpty()) layer.audio else Studio.duck(layer.audio, singing, layer.offset, layer.duck)
             val gl = layer.gain * minOf(1f, 1f - layer.pan)
             val gr = layer.gain * minOf(1f, 1f + layer.pan)
-            for (i in 0 until layer.audio.size) {
+            for (i in 0 until audio.size) {
                 val at = i + layer.offset
                 if (at < 0 || at >= length) continue
-                l[at] += layer.audio.left[i] * gl
-                r[at] += layer.audio.right[i] * gr
+                l[at] += audio.left[i] * gl
+                r[at] += audio.right[i] * gr
             }
         }
         return Audio(l, r)

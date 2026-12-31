@@ -19,10 +19,10 @@ class VoiceStyle(val name: String, val apply: Settings.() -> Unit)
 
 val STYLES = listOf(
     VoiceStyle("غناء صافي") { vocalPreset(); color = 0 },
-    VoiceStyle("راب وتراب") { vocalPreset(); compress = 0.75f; reverb = 0.08f; presence = 4f; bass = 2f; tune = 0.6f; scale = 0; color = 4 },
+    VoiceStyle("راب وتراب") { vocalPreset(); compress = 0.75f; reverb = 0.08f; presence = 4f; bass = 2f; tune = 0.75f; color = 4 },
     VoiceStyle("طربي") { vocalPreset(); reverb = 0.3f; room = 0.7f; delay = 0.12f; delayTime = 0.28f; treble = 1f; color = 0 },
     VoiceStyle("صدى") { vocalPreset(); delay = 0.45f; delayTime = 0.35f; color = 0 },
-    VoiceStyle("أوتوتون قوي") { vocalPreset(); tune = 1f; scale = 0; color = 0 },
+    VoiceStyle("أوتوتون قوي") { vocalPreset(); tune = 1f; color = 0 },
     VoiceStyle("كورال") { vocalPreset(); chorus = 0.7f; reverb = 0.3f; color = 5 },
 )
 

@@ -51,6 +51,29 @@ class AppTest {
         assertTrue(Wav.read(file).seconds > 0.5f)
     }
 
+    @Test fun neuralDenoiseRemovesHumAndKeepsTheVoice() {
+        Rnnoise.install()
+        val engine = Neural.engine
+        assertNotNull("native network did not load", engine)
+        val random = java.util.Random(1)
+        // Two seconds of hum and hiss, then a sung-like note on top of it.
+        var phase = 0.0
+        val x = FloatArray(RATE * 6) { i ->
+            val t = i / RATE.toDouble()
+            var v = 0.006 * sin(2 * Math.PI * 50 * t) + 0.003 * sin(2 * Math.PI * 150 * t) + (random.nextDouble() - 0.5) * 0.002
+            if (i >= RATE * 2) {
+                phase += 2 * Math.PI * 220 * (1 + 0.012 * sin(2 * Math.PI * 5.5 * t)) / RATE
+                for (h in 1..12) v += 0.1 * sin(h * phase) / h
+            }
+            v.toFloat()
+        }
+        val y = engine!!(x)
+        assertEquals(x.size, y.size)
+        fun rms(a: FloatArray, from: Int, to: Int) = kotlin.math.sqrt((from until to).sumOf { (a[it] * a[it]).toDouble() } / (to - from))
+        assertTrue("noise", rms(y, RATE / 2, RATE * 3 / 2) < rms(x, RATE / 2, RATE * 3 / 2) * 0.3)
+        assertEquals(rms(x, RATE * 3, RATE * 5), rms(y, RATE * 3, RATE * 5), rms(x, RATE * 3, RATE * 5) * 0.25)
+    }
+
     @Test fun screenshots() {
         val p = Project.create(context, "أغنيتي الأولى")
         val beat = Track("إيقاع: تراب", p.newFile())

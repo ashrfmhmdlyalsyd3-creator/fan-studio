@@ -414,7 +414,12 @@ class MainActivity : Activity() {
         if (current.tracks.none { it.vocal }) return message("لا يوجد مسار غناء", "سجّل صوتك، أو افتح المؤثرات في مسار وفعّل «هذا المسار غناء».")
         confirm("سيغيّر المكس الذكي إعدادات المسارات. متابعة؟") {
             work("جارٍ تحليل المسارات ومزجها", {
+                val tuned = current.tracks.filter { it.vocal && it.fx.tune > 0 }.toSet()
                 current.tracks.forEach { if (it.vocal) SmartMix.voice(it.fx) else SmartMix.music(it.fx) }
+                // Find the song's key once, unless the singer already set it on a tuned track.
+                if (tuned.isEmpty()) detectKey(current)?.let { (key, scale) ->
+                    current.tracks.filter { it.vocal }.forEach { it.fx.key = key; it.fx.scale = scale }
+                }
                 val gains = SmartMix.gains(current.tracks.map { Renderer.track(current, it) }, current.tracks.map { it.vocal })
                 current.tracks.forEachIndexed { i, t -> t.gain = gains[i] }
                 current.save()
@@ -423,19 +428,28 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Reads the raw recordings (not the processed ones) and guesses the key of the whole song. */
+    private fun detectKey(current: Project): Pair<Int, Int>? {
+        fun raw(vocal: Boolean) = current.tracks.filter { it.vocal == vocal }.map { Wav.read(current.file(it)).left }
+        return Voice.detectKey(raw(true).map { Studio.level(it) }, raw(false))
+    }
+
     private fun effects(current: Project, t: Track) {
         player.stop()
         val box = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
         val s = t.fx
         fun title(text: String) = box.addView(label(text, 16f, GOLD))
         var dialog: AlertDialog? = null
-        box.addView(button("✨ إعداد الغناء الاحترافي", GOLD) {
+        box.addView(button("✨ صوت الاستديو (بضغطة واحدة)", GOLD) {
             s.vocalPreset(); current.save(); dialog?.dismiss(); effects(current, t)
         })
         box.addView(CheckBox(this).apply {
             text = "هذا المسار غناء"; setTextColor(Color.WHITE); isChecked = t.vocal
             setOnCheckedChangeListener { _, on -> t.vocal = on }
         })
+        bar(box, button("▶ استمع قبل", BACKGROUND) { player.play(Wav.read(current.file(t))) },
+            button("▶ استمع بعد", BACKGROUND) { work("جارٍ معالجة الصوت", { Renderer.track(current, t) }) { player.play(it) } },
+            button("■ إيقاف", BACKGROUND) { player.stop() })
         title("أنماط جاهزة للصوت")
         STYLES.chunked(3).forEach { group ->
             bar(box, *group.map { style ->
@@ -450,12 +464,29 @@ class MainActivity : Activity() {
             }.toTypedArray())
         }
         title("التنقية")
+        box.addView(CheckBox(this).apply {
+            text = "ضبط مستوى التسجيل تلقائيًا"; setTextColor(Color.WHITE); isChecked = s.level
+            setOnCheckedChangeListener { _, on -> s.level = on }
+        })
         slider(box, "إزالة الضجيج", 0f, 1f, s.denoise) { s.denoise = it }
         box.addView(CheckBox(this).apply {
             text = "قطع الترددات المنخفضة المزعجة"; setTextColor(Color.WHITE); isChecked = s.lowCut
             setOnCheckedChangeListener { _, on -> s.lowCut = on }
         })
-        title("تصحيح النغمة التلقائي")
+        slider(box, "إزالة صدى الغرفة", 0f, 1f, s.deRoom) { s.deRoom = it }
+        title("هندسة الاستديو")
+        slider(box, "موازنة الترددات التلقائية", 0f, 1f, s.autoEq) { s.autoEq = it }
+        slider(box, "تثبيت مستوى الصوت", 0f, 1f, s.ride) { s.ride = it }
+        slider(box, "دفء الصوت", 0f, 1f, s.warmth) { s.warmth = it }
+        slider(box, "إفساح الموسيقى للصوت (لمسار الموسيقى)", 0f, 1f, s.duck) { s.duck = it }
+        title("تصحيح النغمة التلقائي (الأوتوتون)")
+        box.addView(button("🎯 اكتشف المقام من الأغنية", BACKGROUND) {
+            work("جارٍ تحليل النغمات", { detectKey(current) ?: error("لم أجد نغمات واضحة") }) { (key, scale) ->
+                s.key = key; s.scale = scale; if (s.tune == 0f) s.tune = 0.7f
+                current.save(); dialog?.dismiss(); effects(current, t)
+                message("المقام المقترح", KEYS[key] + " " + SCALES[scale].first)
+            }
+        })
         slider(box, "القوة", 0f, 1f, s.tune) { s.tune = it }
         spinner(box, "المقام: النغمة الأساسية", KEYS, s.key) { s.key = it }
         spinner(box, "السلم", SCALES.map { it.first }, s.scale) { s.scale = it }
@@ -490,7 +521,7 @@ class MainActivity : Activity() {
                 current.tracks[current.tracks.indexOf(t)] = fresh
                 current.save(); studio()
             }
-            .setOnDismissListener { current.save() }
+            .setOnDismissListener { player.stop(); current.save() }
             .show()
     }
 

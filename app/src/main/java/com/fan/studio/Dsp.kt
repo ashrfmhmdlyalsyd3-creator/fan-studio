@@ -249,8 +249,10 @@ object Dsp {
     fun reverb(a: Audio, mix: Float, size: Float): Audio {
         if (mix <= 0f) return a
         val length = a.size + (RATE * (0.5f + 2f * size)).toInt()
+        val gap = (RATE * (0.012f + 0.028f * size)).toInt()
         fun channel(x: FloatArray, spread: Int): FloatArray {
             val wet = FloatArray(length)
+            val send = Biquad.lowPass(7500f).run(Biquad.highPass(220f).run(x))
             val scale = RATE / 44100f
             for (delay in intArrayOf(1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617)) {
                 val buffer = FloatArray(((delay + spread) * scale).toInt())
@@ -260,7 +262,7 @@ object Dsp {
                 for (i in 0 until length) {
                     val y = buffer[at]
                     store = y * 0.75f + store * 0.25f
-                    buffer[at] = (if (i < x.size) x[i] * 0.015f else 0f) + store * feedback
+                    buffer[at] = (if (i >= gap && i - gap < send.size) send[i - gap] * 0.015f else 0f) + store * feedback
                     at = (at + 1) % buffer.size
                     wet[i] += y
                 }
