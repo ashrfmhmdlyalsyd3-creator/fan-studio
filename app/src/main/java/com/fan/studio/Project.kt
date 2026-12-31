@@ -108,6 +108,6 @@ object Renderer {
     fun mix(project: Project, skip: Track? = null): Audio {
         val solo = project.tracks.any { it.solo }
         val active = project.tracks.filter { it !== skip && !it.mute && (!solo || it.solo) }
-        return Mixer.mix(active.map { Layer(track(project, it), it.gain, it.pan, it.offsetMs * (RATE / 1000), t.vocal, t.fx.duck) })
+        return Mixer.mix(active.map { Layer(track(project, it), it.gain, it.pan, iit.offsetMs * (RATE / 1000), it.vocal, it.fx.duck) })
     }
 }
